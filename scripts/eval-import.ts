@@ -50,19 +50,23 @@ interface Golden {
 const MIN_CAPTION = 50;
 
 const hasBrave = Boolean(process.env.BRAVE_SEARCH_API_KEY);
+/** These sites refuse GitHub's servers (seen 2026-12-29) but not a home
+ *  connection, so only a local run can tell whether they changed */
+const okUnlessCI: Outcome[] = process.env.CI ? ["ok", "blocked"] : ["ok"];
 
 const CASES: Case[] = [
   { label: "TikTok short link (user report)", url: "https://www.tiktok.com/t/ZPLPoL8uG/", expect: ["ok"], sections: ["CAPTION", "TRANSCRIPT"], golden: { title: "kebab", minIngredients: 10 } },
   { label: "TikTok, steps only spoken", url: "https://www.tiktok.com/@wantmorerecipes/video/7582982195417976082", expect: ["ok"], sections: ["CAPTION", "TRANSCRIPT"] },
-  { label: "YouTube Short", url: "https://youtube.com/shorts/8j5Z9IHEAj8", expect: ["ok"], sections: ["CAPTION"], golden: { title: "chicken", minIngredients: 6 } },
-  { label: "youtu.be", url: "https://youtu.be/8j5Z9IHEAj8", expect: ["ok"], sections: ["CAPTION"] },
+  { label: "YouTube Short", url: "https://youtube.com/shorts/8j5Z9IHEAj8", expect: okUnlessCI, sections: ["CAPTION"], golden: { title: "chicken", minIngredients: 6 } },
+  { label: "youtu.be", url: "https://youtu.be/8j5Z9IHEAj8", expect: okUnlessCI, sections: ["CAPTION"] },
   { label: "NYT Cooking", url: "https://cooking.nytimes.com/recipes/1017256-french-onion-soup", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "French Onion Soup", minIngredients: 8, cholesterol: [35, 75] } },
   { label: "BBC Good Food", url: "https://www.bbcgoodfood.com/recipes/easy-chocolate-cake", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "chocolate cake", minIngredients: 12, cholesterol: [30, 160] } },
   { label: "Minimalist Baker (WPRM)", url: "https://minimalistbaker.com/1-pot-butternut-squash-quinoa-chili/", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "Quinoa Chili", minIngredients: 16, cholesterol: [0, 10] } },
-  { label: "Stealth Health paid post", url: "https://stealthhealthlife.substack.com/p/high-protein-chicken-tikka-masala", expect: ["ok"], sections: ["PAGE TEXT"], parse: ["no_recipe"] },
+  { label: "Stealth Health paid post", url: "https://stealthhealthlife.substack.com/p/high-protein-chicken-tikka-masala", expect: okUnlessCI, sections: ["PAGE TEXT"], parse: ["no_recipe"] },
   // The hop is what's tested; this pin links to a 100-recipe roundup, which
-  // correctly parses as no single recipe. That page was gone by 2026-12-29
-  { label: "Pinterest pin → its site", url: "https://www.pinterest.com/pin/115334440443527182/", expect: ["ok", "blocked", "not_found"], parse: ["ok", "no_recipe"] },
+  // correctly parses as no single recipe. That page was gone by 2026-12-29,
+  // and Pinterest leaves the link out for some visitors
+  { label: "Pinterest pin → its site", url: "https://www.pinterest.com/pin/115334440443527182/", expect: ["ok", "blocked", "not_found", "no_recipe"], parse: ["ok", "no_recipe"] },
   { label: "Instagram reel", url: "https://www.instagram.com/reel/DCt9t_QSvOc/", expect: hasBrave ? ["ok", "blocked"] : ["blocked"] },
   // Cloudflare challenged these when we posed as Chrome; the honest UA passes
   { label: "Budget Bytes (Cloudflare)", url: "https://www.budgetbytes.com/baked-chicken-drumsticks/", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "Chicken Drumsticks", minIngredients: 7, cholesterol: [50, 250] } },
