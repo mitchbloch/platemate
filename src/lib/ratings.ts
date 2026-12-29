@@ -1,4 +1,4 @@
-import type { Recipe } from "./types";
+import type { RecipeSummary } from "./types";
 
 /** Rating rules shared by the server and the browser. */
 
@@ -63,7 +63,7 @@ export function parseRecipeSort(value: string | null): RecipeSort {
 }
 
 /** Recipes arrive newest first; ties and unrated recipes keep that order. */
-export function sortRecipes(recipes: Recipe[], sort: RecipeSort, averages: RatingAverages): Recipe[] {
+export function sortRecipes(recipes: RecipeSummary[], sort: RecipeSort, averages: RatingAverages): RecipeSummary[] {
   if (sort === "newest") return recipes;
   return [...recipes].sort((a, b) => (averages[b.id] ?? 0) - (averages[a.id] ?? 0));
 }

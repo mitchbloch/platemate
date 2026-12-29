@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { getUserProfile, updateUserProfile } from "@/lib/userProfile";
-import { getUser } from "@/lib/supabase/auth";
+import { getUserId } from "@/lib/supabase/auth";
 
 /** GET /api/user/profile — Get current user's profile */
 export async function GET() {
   try {
-    const user = await getUser();
-    if (!user) {
+    const userId = await getUserId();
+    if (!userId) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
-    const profile = await getUserProfile(user.id);
+    const profile = await getUserProfile(userId);
     if (!profile) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
     }
@@ -25,13 +25,13 @@ export async function GET() {
 /** PATCH /api/user/profile — Update current user's profile */
 export async function PATCH(request: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const userId = await getUserId();
+    if (!userId) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
     const body = await request.json();
-    await updateUserProfile(user.id, {
+    await updateUserProfile(userId, {
       displayName: body.displayName,
       activeHouseholdId: body.activeHouseholdId,
       onboardingCompleted: body.onboardingCompleted,

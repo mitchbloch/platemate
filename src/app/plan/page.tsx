@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import Nav from "@/components/Nav";
 import WeeklyPlanner from "@/components/WeeklyPlanner";
-import { listRecipes } from "@/lib/recipes";
+import { listRecipeSummaries } from "@/lib/recipes";
 import { getDefaultWeek } from "@/lib/defaultWeek";
 import { getListPlan } from "@/lib/groceryList";
-import { getMealPlanWithRecipes } from "@/lib/mealPlans";
+import { getMealPlanWithSummaries } from "@/lib/mealPlans";
 import { getRatingAverages } from "@/lib/recipeRatings";
 import { getLastCookedDates } from "@/lib/recipeHistory";
 import { getHousehold } from "@/lib/household";
@@ -16,8 +16,8 @@ export default async function PlanPage() {
   const { weekStart, currentWeek } = await getDefaultWeek();
 
   const [recipes, { meals }, lastCookedDates, ratings, household, listPlan] = await Promise.all([
-    listRecipes(),
-    getMealPlanWithRecipes(weekStart),
+    listRecipeSummaries(),
+    getMealPlanWithSummaries(weekStart),
     getLastCookedDates(),
     getRatingAverages(),
     getActiveHouseholdId().then(getHousehold),

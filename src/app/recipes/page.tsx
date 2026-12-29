@@ -1,7 +1,7 @@
 import Nav from "@/components/Nav";
 import Link from "next/link";
 import { Suspense } from "react";
-import { listRecipes } from "@/lib/recipes";
+import { listRecipeSummaries } from "@/lib/recipes";
 import { getRatingAverages } from "@/lib/recipeRatings";
 import RecipeLibrary from "@/components/RecipeLibrary";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function RecipesPage() {
   // DAL converts rows and scopes to the active household; errors surface
   // through recipes/error.tsx
-  const [recipes, ratings] = await Promise.all([listRecipes(), getRatingAverages()]);
+  const [recipes, ratings] = await Promise.all([listRecipeSummaries(), getRatingAverages()]);
 
   return (
     <>

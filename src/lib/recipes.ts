@@ -2,7 +2,7 @@ import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
 import { withNutrientFlags } from "./nutritionChecks";
 import { cleanStoredRecipe, type NewRecipe } from "./recipeValidation";
-import type { Recipe, ParsedRecipe, SavedRecipeRef } from "./types";
+import type { Recipe, RecipeSummary, ParsedRecipe, SavedRecipeRef } from "./types";
 
 /** Convert Supabase row (snake_case) to Recipe (camelCase) */
 export function rowToRecipe(row: Record<string, unknown>): Recipe {
@@ -33,6 +33,29 @@ export function rowToRecipe(row: Record<string, unknown>): Recipe {
     dietaryFlags: withNutrientFlags(recipe.dietaryFlags, { ...recipe, nutritionStale }),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
+  };
+}
+
+export const RECIPE_SUMMARY_COLUMNS =
+  "id, title, cuisine, meal_type, servings, total_time_minutes, ingredients, nutrition, nutrition_stale, dietary_flags, tags, is_slow_cooker";
+
+/** The same cleaning as `rowToRecipe`, then only the summary's fields, so
+ *  that nothing else is sent to the browser */
+export function rowToRecipeSummary(row: Record<string, unknown>): RecipeSummary {
+  const recipe = rowToRecipe(row);
+  return {
+    id: recipe.id,
+    title: recipe.title,
+    cuisine: recipe.cuisine,
+    mealType: recipe.mealType,
+    servings: recipe.servings,
+    totalTimeMinutes: recipe.totalTimeMinutes,
+    ingredients: recipe.ingredients.map(({ name, category }) => ({ name, category })),
+    nutrition: recipe.nutrition,
+    nutritionStale: recipe.nutritionStale,
+    dietaryFlags: recipe.dietaryFlags,
+    tags: recipe.tags,
+    isSlowCooker: recipe.isSlowCooker,
   };
 }
 
@@ -75,6 +98,20 @@ export async function listRecipes(): Promise<Recipe[]> {
 
   if (error) throw error;
   return (data ?? []).map(rowToRecipe);
+}
+
+/** The library as the Recipes page and the plan's picker show it. */
+export async function listRecipeSummaries(): Promise<RecipeSummary[]> {
+  const supabase = await createClient();
+  const householdId = await getActiveHouseholdId();
+  const { data, error } = await supabase
+    .from("recipes")
+    .select(RECIPE_SUMMARY_COLUMNS)
+    .eq("household_id", householdId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map(rowToRecipeSummary);
 }
 
 /** The active household's recipes, with just what the duplicate check needs. */

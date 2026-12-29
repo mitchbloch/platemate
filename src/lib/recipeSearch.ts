@@ -1,4 +1,4 @@
-import type { Recipe } from "./types";
+import type { RecipeSummary } from "./types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "./types";
 
 /** Lowercase, strip diacritics, collapse whitespace. */
@@ -19,7 +19,7 @@ export function sameRecipeName(a: string, b: string): boolean {
 }
 
 /** The text a recipe can be found by: title, cuisine, meal type, tags, ingredient names. */
-export function recipeSearchText(recipe: Recipe): string {
+export function recipeSearchText(recipe: RecipeSummary): string {
   return normalizeSearchText(
     [
       recipe.title,
@@ -37,7 +37,7 @@ export function recipeSearchText(recipe: Recipe): string {
  * "chicken thai" finds a Thai chicken curry regardless of word order.
  * An empty query matches everything.
  */
-export function matchesRecipeQuery(recipe: Recipe, query: string): boolean {
+export function matchesRecipeQuery(recipe: RecipeSummary, query: string): boolean {
   const tokens = normalizeSearchText(query).split(" ").filter(Boolean);
   if (tokens.length === 0) return true;
   const haystack = recipeSearchText(recipe);

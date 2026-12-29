@@ -1,7 +1,7 @@
-import type { Recipe, CuisineType } from "./types";
+import type { RecipeSummary, CuisineType } from "./types";
 
 export interface RecipeSuggestion {
-  recipe: Recipe;
+  recipe: RecipeSummary;
   reason: string;
   lastCooked: string | null;
   daysSinceCooked: number | null;
@@ -18,7 +18,7 @@ export interface RecipeSuggestion {
  * 4. Attach a human-readable reason to each suggestion.
  */
 export function suggestRecipes(
-  allRecipes: Recipe[],
+  allRecipes: RecipeSummary[],
   lastCookedDates: Record<string, string>,
   currentPlanRecipeIds: Set<string>,
   currentPlanCuisines: CuisineType[] = [],

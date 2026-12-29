@@ -1,6 +1,6 @@
 import { getDisplayNames } from "./household";
 import { createClient } from "./supabase/server";
-import { getActiveHouseholdId, getUser } from "./supabase/auth";
+import { getActiveHouseholdId, getUserId } from "./supabase/auth";
 import { averageRatings, type RatingAverages, type RecipeRatings } from "./ratings";
 
 /** Household average for every rated recipe. */
@@ -60,7 +60,7 @@ export async function clearMyRating(recipeId: string): Promise<void> {
 }
 
 async function requireUserId(): Promise<string> {
-  const user = await getUser();
-  if (!user) throw new Error("Not authenticated");
-  return user.id;
+  const userId = await getUserId();
+  if (!userId) throw new Error("Not authenticated");
+  return userId;
 }

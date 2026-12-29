@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { createAnonClient } from "./supabase/anon";
-import { getUser } from "./supabase/auth";
+import { getUserId } from "./supabase/auth";
 import type { RecipeShare, SharedRecipe } from "./types";
 import { isValidShareToken } from "./sharePaths";
 import { withNutrientFlags } from "./nutritionChecks";
@@ -36,13 +36,13 @@ export function newShareToken(): string {
 /** The caller's active share for a recipe, if any. */
 export async function getActiveShare(recipeId: string): Promise<RecipeShare | null> {
   const supabase = await createClient();
-  const user = await getUser();
-  if (!user) return null;
+  const userId = await getUserId();
+  if (!userId) return null;
   const { data, error } = await supabase
     .from("recipe_shares")
     .select("*")
     .eq("recipe_id", recipeId)
-    .eq("created_by", user.id)
+    .eq("created_by", userId)
     .is("revoked_at", null)
     .maybeSingle();
   if (error) throw error;
@@ -57,15 +57,15 @@ export async function getOrCreateShare(recipe: { id: string; householdId: string
   if (existing) return existing;
 
   const supabase = await createClient();
-  const user = await getUser();
-  if (!user) throw new Error("Not authenticated");
+  const userId = await getUserId();
+  if (!userId) throw new Error("Not authenticated");
 
   const { data, error } = await supabase
     .from("recipe_shares")
     .insert({
       recipe_id: recipe.id,
       household_id: recipe.householdId,
-      created_by: user.id,
+      created_by: userId,
       token: newShareToken(),
     })
     .select("*")

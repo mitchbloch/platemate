@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
-import { getMealPlanWithRecipes, createMealPlan } from "@/lib/mealPlans";
+import { getMealPlanWithSummaries, createMealPlan } from "@/lib/mealPlans";
 import { isWeekStart, WEEK_START_ERROR } from "@/lib/weekDates";
 
 export async function GET(request: NextRequest) {
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const result = await getMealPlanWithRecipes(week);
+    const result = await getMealPlanWithSummaries(week);
     return NextResponse.json(result);
   } catch (error) {
     return apiError(error, "Failed to fetch meal plan");

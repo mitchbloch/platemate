@@ -3,17 +3,17 @@ import { getActiveHouseholdId } from "./supabase/auth";
 import { getDefaultWeek } from "./defaultWeek";
 import { getListPlan } from "./groceryList";
 import { isBuilt, isListOutdated } from "./listPlan";
-import { getMealPlanWithRecipes } from "./mealPlans";
+import { getMealPlanWithSummaries } from "./mealPlans";
 import { MEAL_TYPES } from "./recipeValidation";
 import { shiftWeek } from "./weekDates";
-import type { MealPlanRecipe, Recipe } from "./types";
+import type { MealPlanRecipe, RecipeSummary } from "./types";
 
 export interface HomeData {
   hasRecipes: boolean;
   weekStart: string;
   /** The week Plan and Grocery open on by themselves. */
   defaultWeek: string;
-  meals: (MealPlanRecipe & { recipe: Recipe })[];
+  meals: (MealPlanRecipe & { recipe: RecipeSummary })[];
   shopping: {
     checked: number;
     total: number;
@@ -32,7 +32,7 @@ export async function getHome(): Promise<HomeData> {
   const [supabase, householdId] = await Promise.all([createClient(), getActiveHouseholdId()]);
   const [recipes, { meals }, listPlan, nextWeek, items] = await Promise.all([
     supabase.from("recipes").select("id").eq("household_id", householdId).limit(1),
-    getMealPlanWithRecipes(currentWeek),
+    getMealPlanWithSummaries(currentWeek),
     getListPlan(currentWeek),
     getListPlan(shiftWeek(currentWeek, 1)),
     supabase

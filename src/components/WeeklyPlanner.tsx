@@ -8,7 +8,7 @@ import { apiFetch } from "@/lib/apiFetch";
 import { useUrlMirror } from "@/hooks/useUrlMirror";
 import { isListOutdated, planSnapshot, type ListPlan } from "@/lib/listPlan";
 import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
-import type { Recipe, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
+import type { RecipeSummary, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
 import { suggestRecipes } from "@/lib/recommendations";
@@ -26,10 +26,10 @@ import WeeklyNutritionSummary from "./WeeklyNutritionSummary";
 /** For saves: a slow connection gets longer than when loading. */
 const SAVE_TIMEOUT_MS = 20_000;
 
-type MealWithRecipe = MealPlanRecipe & { recipe: Recipe };
+type MealWithRecipe = MealPlanRecipe & { recipe: RecipeSummary };
 
 interface WeeklyPlannerProps {
-  initialRecipes: Recipe[];
+  initialRecipes: RecipeSummary[];
   initialMeals: MealWithRecipe[];
   initialListPlan: ListPlan;
   initialWeekStart: string;
@@ -59,7 +59,7 @@ export default function WeeklyPlanner({
 }: WeeklyPlannerProps) {
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [meals, setMeals] = useState<MealWithRecipe[]>(initialMeals);
-  const [recipes] = useState<Recipe[]>(initialRecipes);
+  const [recipes] = useState<RecipeSummary[]>(initialRecipes);
   const [lastCookedDates, setLastCookedDates] = useState(initialLastCookedDates);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -237,7 +237,7 @@ export default function WeeklyPlanner({
 
   // ── Add/Remove Meals ──
 
-  async function addMeal(recipe: Recipe) {
+  async function addMeal(recipe: RecipeSummary) {
     if (adding.has(recipe.id)) return; // request already in flight
     const seen = fetchSeq.current;
     setAdding((prev) => new Set(prev).add(recipe.id));

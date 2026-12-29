@@ -41,6 +41,9 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 
 - **Recipe data is checked twice**: writes go through `validateRecipeCreate`/`validateRecipeUpdate` (reject what the user can fix, clean the rest); reads go through `cleanStoredRecipe`, since rows can be written around the API. Size limits rise to what a recipe already has, so old recipes stay editable
 - **API errors**: `apiError(error, "Failed to ...")` logs the cause and answers with that message; never return `error.message` from the database. Routes that word their own errors call `authErrorResponse(error)` first: the redirects `getActiveHouseholdId` throws for pages become a 401 or a 409 `no_household` there, which `apiFetch` turns into household setup
+- **Who is signed in**: `getUserId()` for the id (checked on the server, no network call); `getUser()` only for the email or name, or before changing who belongs to a household
+- **Lists use `RecipeSummary`** (`listRecipeSummaries`, `getMealPlanWithSummaries`): a field a list needs goes in the type, `RECIPE_SUMMARY_COLUMNS` and `rowToRecipeSummary`
+- **Keep the Supabase client out of code that every page loads**: import it inside the handler, as `useResumeRefresh` does
 - **Recipe edits send `expectedUpdatedAt`**: the update only applies to that version, else 409 `changed`
 
 ## Key Files

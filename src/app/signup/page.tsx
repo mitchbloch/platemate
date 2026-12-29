@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, Suspense, useEffect } from "react";
 import Link from "next/link";
 import { safeInternalPath } from "@/lib/navigation";
+import { setTourDone } from "@/lib/tourDone";
 
 type Step = "account" | "household" | "preferences";
 
@@ -289,6 +290,7 @@ function SignupForm() {
       // Best-effort — preferences can be configured in Settings later
     }
 
+    setTourDone(false);
     // Hard redirect so OnboardingWrapper remounts and the tooltip tour fires
     window.location.href = next;
   }

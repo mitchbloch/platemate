@@ -413,12 +413,23 @@ Merged, PR #60. Owner's report, 2026-12-29: a YouTube Short with an empty descri
 - [x] USER: `npm run eval:import` with the search key before merging: 16 of 16
 
 ### Offer to delete a recipe rated 1 or 2 stars
-Branch `feature/low-rating-delete`. Owner's idea, 2026-12-29. No migration.
+Merged (PR #61). Owner's idea, 2026-12-29. No migration.
 - [x] An offer under the stars, only right after rating and once the rating is saved; "Not now" hides it
 - [x] It opens the delete warning, and says if the partner rated the recipe higher
 
+### Batch 8A: Faster pages
+Branch `feature/faster-pages`. No migration.
+- [x] The server checks the session itself (`getUserId`) instead of asking the auth server on every request
+- [x] Recipes and Plan send recipe summaries to the browser, without steps and amounts
+- [x] Pinned items are read once per page
+- [x] The Supabase client loads only where it is used at launch; the tour isn't asked about again once done
+- Left out: the chat list on Generate still loads whole chats, so that switching between them stays instant
+
+### Batch 8B: Account basics
+- [ ] Forgot password; leave a household; switch households; remove the unused email invites
+
 ### Later batches
-- [ ] Batches 8 to 10: performance, nutrition depth, cook mode
+- [ ] Batches 9 and 10: nutrition depth, cook mode
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
 Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).

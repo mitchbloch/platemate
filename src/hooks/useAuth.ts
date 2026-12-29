@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { setTourDone } from "@/lib/tourDone";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -34,6 +35,7 @@ export function useAuth() {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    setTourDone(false); // the next person to sign in here may be new
     router.push("/login");
     router.refresh();
   };

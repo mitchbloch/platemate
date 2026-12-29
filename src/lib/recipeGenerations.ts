@@ -1,5 +1,5 @@
 import { createClient } from "./supabase/server";
-import { getActiveHouseholdId, getUser } from "./supabase/auth";
+import { getActiveHouseholdId, getUserId } from "./supabase/auth";
 import type { GenerationMessage, ParsedRecipe, RecipeGeneration } from "./types";
 
 export class GenerationConflictError extends Error {
@@ -74,11 +74,11 @@ export async function getGenerationForRecipe(recipeId: string): Promise<RecipeGe
 
 export async function createGeneration(firstMessage: string): Promise<RecipeGeneration> {
   const supabase = await createClient();
-  const [householdId, user] = await Promise.all([getActiveHouseholdId(), getUser()]);
-  if (!user) throw new Error("Not authenticated");
+  const [householdId, userId] = await Promise.all([getActiveHouseholdId(), getUserId()]);
+  if (!userId) throw new Error("Not authenticated");
   const { data, error } = await supabase
     .from("recipe_generations")
-    .insert({ household_id: householdId, created_by: user.id, title: titleFromMessage(firstMessage), messages: [] })
+    .insert({ household_id: householdId, created_by: userId, title: titleFromMessage(firstMessage), messages: [] })
     .select("*")
     .single();
   if (error) throw error;

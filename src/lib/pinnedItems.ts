@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
 import { normalizeForMatching } from "./ingredientMerge";
@@ -27,7 +28,7 @@ export function rowToPinnedItem(row: Record<string, unknown>): PinnedGroceryItem
 
 // ── CRUD ──
 
-export async function getPinnedItems(): Promise<PinnedGroceryItem[]> {
+export const getPinnedItems = cache(async (): Promise<PinnedGroceryItem[]> => {
   const supabase = await createClient();
   const householdId = await getActiveHouseholdId();
 
@@ -39,7 +40,7 @@ export async function getPinnedItems(): Promise<PinnedGroceryItem[]> {
 
   if (error) throw error;
   return (data ?? []).map(rowToPinnedItem);
-}
+});
 
 export async function addPinnedItem(item: {
   name: string;
