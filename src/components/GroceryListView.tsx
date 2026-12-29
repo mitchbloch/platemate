@@ -301,7 +301,7 @@ export default function GroceryListView({
     setAddingItem(null);
     bumpCloseKey();
     // The switch still works on this phone if saving it fails
-    if (!(await saveStatus(newMode))) showToast("Couldn't save the mode. It's only set on this phone.");
+    if (!(await saveStatus(newMode))) showToast("Couldn't save the mode. It's only set on this device.");
   }
 
   // ── Completion Flow ──
@@ -809,7 +809,7 @@ export default function GroceryListView({
     <div className="space-y-6">
       <ToastContainer toasts={toasts} />
       {waitingCount > 0 && (
-        <p role="status" className="sticky top-0 z-10 rounded-lg bg-gold-light px-3 py-2 text-center text-xs font-medium text-gold">
+        <p role="status" className="sticky top-0 z-10 rounded-lg bg-gold-light px-3 py-2 text-center text-xs font-medium text-text">
           {waitingCount} {waitingCount === 1 ? "change" : "changes"} waiting to sync
         </p>
       )}

@@ -320,10 +320,10 @@ Spec: [phase10_in_store_and_ratings.md](phase10_in_store_and_ratings.md).
 ### 10A: In-store fixes and week default
 Branch `feature/grocery-in-store`.
 - [x] Docs: spec, PRD, CLAUDE.md
-- [ ] App shell + viewport recovery on Grocery
-- [ ] Extract `apiFetch`, `useGroceryRealtime`, `useGroceryQueue`; shared row converter
-- [ ] Check-off queue; snapshot merge; catch-up reads; broadcast; migration 019
-- [ ] Week default, remembered pick, week validation
+- [x] App shell + viewport recovery on Grocery
+- [x] Extract `apiFetch`, `useGroceryRealtime`, `useGroceryQueue`; shared row converter
+- [x] Check-off queue; snapshot merge; catch-up reads; broadcast; migration 019
+- [x] Week default, remembered pick, week validation
 - [ ] Tests, lint, build, browser check, `/code-review`, PR
 - [ ] USER: apply migration 019; on-device checklist (spec)
 
