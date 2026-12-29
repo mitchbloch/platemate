@@ -28,6 +28,8 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **Weeks start Sunday**: grocery shopping + first cook is Sunday
 - **Current week is server-owned**: pages compute it with `getWeekStart()` (America/New_York) and pass it down; client code never derives it from the device clock. Which week opens is decided in `src/lib/defaultWeek.ts`
 - **Grocery sync** (Phase 11): check-offs go through the queue in `src/lib/grocerySync.ts` (retried, stored on the device); pending changes win over server data. `useGroceryRealtime` owns the change feed, the private `grocery-live:<listId>` broadcast channel and the catch-up reads
+- **Grocery rows are keyed by `match_key`** (name + kind of unit) and regenerating is idempotent: `planRegenerate` (`src/lib/groceryRegenerate.ts`, pure) decides what to update, insert and delete; `syncRecipesIntoList` applies it. Never write a recipe's amount into a manual row's `quantity`: it goes in `recipe_quantity`/`recipe_unit`, and `formatItemAmount` shows the total
+- **List out of date**: `grocery_lists.built_from` holds the recipes and servings the list was built from; `useListPlan` compares it with the plan on both pages
 - **App shell**: `/grocery` on phones scrolls inside `.app-shell` with the tab bar docked below, not `position: fixed` (iOS leaves the viewport short after the keyboard closes)
 - **Optimistic UI**: meal add/remove updates state immediately, reverts on API failure
 
@@ -62,7 +64,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/ingredientMerge.ts` — Ingredient normalization, dedup, quantity merging (Phase 4); keys on `shoppingName` (Phase 8C)
 - `src/lib/shoppingName.ts` — Shopping-name prompt rules + normalizer shared by the parser and the backfill script
 - `src/lib/categoryMap.ts` — IngredientCategory → GroceryDisplayCategory mapping (Phase 4)
-- `src/lib/groceryList.ts` — Grocery list DAL (generate, save, CRUD) (Phase 4)
+- `src/lib/groceryList.ts` — Grocery list DAL (update from the plan, save, CRUD) (Phase 4)
 - `src/lib/groceryExport.ts` — Clipboard export formatter for Apple Notes (Phase 4)
 - `src/lib/pinnedItems.ts` — Pinned grocery staples DAL (Phase 4)
 - `src/lib/pantryItems.ts` — Pantry staples DAL: auto-exclude items you always have (Phase 4)
@@ -77,7 +79,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — This week per person against the budget (full, and one line while picking meals)
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules, 023 household size and stale nutrition)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules, 023 household size and stale nutrition, 024 grocery rows updated in place)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)

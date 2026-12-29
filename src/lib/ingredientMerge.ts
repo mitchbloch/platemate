@@ -1,5 +1,6 @@
 import { INGREDIENT_TO_GROCERY_CATEGORY, GROCERY_CATEGORY_ORDER } from "./categoryMap";
 import type {
+  GroceryDisplayCategory,
   Ingredient,
   MealPlanRecipe,
   MergedIngredient,
@@ -117,6 +118,12 @@ function familyTable(family: UnitFamily): Record<string, number> {
   return family === "volume" ? VOLUME_IN_TSP : WEIGHT_IN_G;
 }
 
+/** What an amount is measured in: amounts with the same measure can be added. */
+export function measureOf(unit: string | null): string {
+  const normalized = normalizeUnit(unit);
+  return unitFamily(normalized) ?? normalized ?? "";
+}
+
 /** Pick a readable display unit for a converted total: the largest unit that
  *  appeared among the merged items where the total is still >= 1. */
 function pickDisplayUnit(units: string[], totalInBase: number, table: Record<string, number>): string {
@@ -143,10 +150,13 @@ export function sumConvertibleQuantities(
   return { quantity: Math.round((totalInBase / table[unit]) * 100) / 100, unit };
 }
 
+// "3 large eggs" and "2 whole eggs" are counts: 5 eggs
+const COUNT_ONLY_UNITS = new Set(["whole", "each", "small", "medium", "large", "extra large", "extra-large"]);
+
 export function normalizeUnit(unit: string | null): string | null {
   if (!unit) return null;
   const lower = unit.toLowerCase().trim();
-  if (!lower) return null;
+  if (!lower || COUNT_ONLY_UNITS.has(lower)) return null;
   return UNIT_ALIASES[lower] ?? lower;
 }
 
@@ -283,7 +293,8 @@ export function normalizeIngredientName(name: string, options: NormalizeOptions 
 
 // ── Fuzzy Matching: Qualifier Stripping ──
 
-// Modifier words safe to strip for matching purposes.
+// Modifier words safe to strip for matching purposes. Words that name another
+// product stay: fresh, dried, dry, roasted, toasted, sweetened, unsweetened.
 // Multi-word qualifiers MUST come before single-word to avoid partial matches.
 const MULTI_WORD_QUALIFIERS = [
   "extra virgin",
@@ -293,11 +304,9 @@ const MULTI_WORD_QUALIFIERS = [
 const SINGLE_WORD_QUALIFIERS = new Set([
   "kosher", "sea", "flaky", "coarse", "fine",
   "virgin",
-  "fresh", "dried", "dry",
   "organic",
   "unsalted", "salted",
-  "sweetened", "unsweetened",
-  "raw", "toasted", "roasted",
+  "raw",
   "curly",
 ]);
 
@@ -316,11 +325,13 @@ const MATCHING_SYNONYMS: Record<string, string> = {
   scallion: "green onion",
 };
 
-// "ground" is only a safe qualifier when the remaining word is a spice/seasoning.
+// "ground" is only a safe qualifier when the remaining word is a spice/seasoning,
+// and not also something else you'd buy: ginger, turmeric and fennel are fresh
+// produce without it, and mustard is the condiment.
 const GROUND_SAFE_NOUNS = new Set([
-  "pepper", "cumin", "cinnamon", "ginger", "nutmeg",
-  "coriander", "cardamom", "clove", "turmeric",
-  "allspice", "mustard", "fennel", "fenugreek",
+  "pepper", "cumin", "cinnamon", "nutmeg",
+  "coriander", "cardamom", "clove",
+  "allspice", "fenugreek",
   "black pepper", "white pepper",
 ]);
 
@@ -378,6 +389,15 @@ export function normalizeForMatching(name: string, options: NormalizeOptions = {
 }
 
 /**
+ * Whether a name someone typed (a staple, a pantry item, an item they added)
+ * means the ingredient `name` (MergedIngredient.name). A typed "whole milk"
+ * covers both "whole milk" and plain "milk"; a typed "milk" only the latter.
+ */
+export function isSameItem(typed: string, name: string): boolean {
+  return normalizeForMatching(typed) === name || normalizeForMatching(typed, { trustFatLevel: true }) === name;
+}
+
+/**
  * When two items fuzzy-match and merge, keep the longer (more specific) name
  * as the display name.  e.g., "Extra-virgin olive oil" beats "Olive oil".
  */
@@ -401,37 +421,37 @@ export function canMerge(
   return family !== null && unitFamily(b.unit) === family;
 }
 
+export interface MergedQuantity {
+  quantity: number | null;
+  unit: string | null;
+  /** There was an unmeasured amount next to the measured ones. */
+  plusSome: boolean;
+}
+
+/** Add up amounts of one measure. Unmeasured ones only show as "+ some". */
 export function mergeQuantities(
   items: { quantity: number | null; unit: string | null }[],
-): { quantity: number | null; unit: string | null } {
-  if (items.length === 0) return { quantity: null, unit: null };
+): MergedQuantity {
+  if (items.length === 0) return { quantity: null, unit: null, plusSome: false };
 
-  // If any quantity is null, result is null (can't sum unknown amounts)
-  if (items.some((i) => i.quantity === null)) {
-    return { quantity: null, unit: items[0].unit };
-  }
+  const measured = items.filter((i): i is { quantity: number; unit: string | null } => i.quantity !== null);
+  if (measured.length === 0) return { quantity: null, unit: items[0].unit, plusSome: false };
 
-  const units = [...new Set(items.map((i) => i.unit))];
-  if (units.length === 1) {
-    const total = items.reduce((sum, i) => sum + (i.quantity ?? 0), 0);
+  const [first, ...rest] = measured;
+  let { quantity, unit } = first;
+  quantity = Math.round(quantity * 100) / 100;
+  const units = new Set(measured.map((i) => i.unit));
+  if (units.size === 1) {
     // Round to avoid floating point weirdness (e.g., 0.1 + 0.2)
-    return { quantity: Math.round(total * 100) / 100, unit: units[0] };
+    quantity = Math.round(rest.reduce((sum, i) => sum + i.quantity, first.quantity) * 100) / 100;
+  } else {
+    // Mixed units are always of one family here (see the grouping key)
+    const table = familyTable(unitFamily(first.unit)!);
+    const totalInBase = measured.reduce((sum, i) => sum + i.quantity * table[i.unit as string], 0);
+    unit = pickDisplayUnit(measured.map((i) => i.unit as string), totalInBase, table);
+    quantity = Math.round((totalInBase / table[unit]) * 100) / 100;
   }
-
-  // Mixed units — only reachable for same-family (convertible) units
-  const family = unitFamily(items[0].unit);
-  if (family === null) {
-    // Shouldn't happen given the grouping key; fall back to the first unit
-    const total = items.reduce((sum, i) => sum + (i.quantity ?? 0), 0);
-    return { quantity: Math.round(total * 100) / 100, unit: items[0].unit };
-  }
-  const table = familyTable(family);
-  const totalInBase = items.reduce(
-    (sum, i) => sum + (i.quantity ?? 0) * table[i.unit as string],
-    0,
-  );
-  const unit = pickDisplayUnit(items.map((i) => i.unit as string), totalInBase, table);
-  return { quantity: Math.round((totalInBase / table[unit]) * 100) / 100, unit };
+  return { quantity, unit, plusSome: measured.length < items.length };
 }
 
 // ── Main Deduplication ──
@@ -442,14 +462,33 @@ interface MealWithRecipe {
 }
 
 interface AccumulatorEntry {
-  normalizedName: string;
+  name: string;
   displayName: string; // keep the first occurrence's casing
   /** True when displayName came from a canonical shoppingName — it wins
    *  over longer-but-branded original names when entries merge. */
   canonicalDisplay: boolean;
   items: { quantity: number | null; unit: string | null }[];
-  category: Ingredient["category"];
+  categories: GroceryDisplayCategory[];
   recipeIds: Set<string>;
+}
+
+function combine(into: AccumulatorEntry, from: AccumulatorEntry) {
+  if (from.canonicalDisplay && !into.canonicalDisplay) {
+    into.displayName = from.displayName;
+    into.canonicalDisplay = true;
+  } else if (!from.canonicalDisplay && !into.canonicalDisplay) {
+    into.displayName = pickDisplayName(into.displayName, from.displayName);
+  }
+  // canonical + canonical: keep the first (they normalize to the same key)
+  into.items.push(...from.items);
+  into.categories.push(...from.categories);
+  from.recipeIds.forEach((id) => into.recipeIds.add(id));
+}
+
+/** The section most recipes put it in; ties go to the earlier section. */
+function mostCommonCategory(categories: GroceryDisplayCategory[]): GroceryDisplayCategory {
+  const count = (c: GroceryDisplayCategory) => categories.filter((x) => x === c).length;
+  return GROCERY_CATEGORY_ORDER.reduce((best, c) => (count(c) > count(best) ? c : best));
 }
 
 /** The text an ingredient is matched and named by on the grocery list:
@@ -466,11 +505,13 @@ export function groceryNameFor(ingredient: Pick<Ingredient, "name" | "shoppingNa
 export function deduplicateIngredients(
   meals: MealWithRecipe[],
 ): MergedIngredient[] {
-  // Key: `${matchingKey}|${normalizedUnit}` — matchingKey is the qualifier-stripped
+  // Key: `${matchingKey}|${measure}` — matchingKey is the qualifier-stripped
   // normalized name so that "kosher salt" and "salt" merge.
   const accumulator = new Map<string, AccumulatorEntry>();
 
-  for (const { meal, recipe } of meals) {
+  // The database returns meals in any order; the result must not depend on it
+  const ordered = [...meals].sort((a, b) => (a.recipe.id < b.recipe.id ? -1 : a.recipe.id > b.recipe.id ? 1 : 0));
+  for (const { meal, recipe } of ordered) {
     // Guard against bad data: a recipe with servings <= 0 would turn every
     // quantity into NaN/Infinity. Fall back to no scaling.
     const servingMultiplier =
@@ -502,54 +543,47 @@ export function deduplicateIngredients(
 
       // Units in the same family (volume/weight) group together so they can
       // be converted and summed; other units group by exact unit.
-      const family = unitFamily(normalizedUnit);
-      const key = `${matchingKey}|${family ?? normalizedUnit ?? ""}`;
-
+      const key = `${matchingKey}|${measureOf(normalizedUnit)}`;
+      const entry: AccumulatorEntry = {
+        name: matchingKey,
+        displayName: toDisplayName(grocery.text),
+        canonicalDisplay: grocery.canonical,
+        items: [{ quantity: adjustedQuantity, unit: normalizedUnit }],
+        categories: [INGREDIENT_TO_GROCERY_CATEGORY[ingredient.category]],
+        recipeIds: new Set([recipe.id]),
+      };
       const existing = accumulator.get(key);
-      if (existing) {
-        existing.items.push({ quantity: adjustedQuantity, unit: normalizedUnit });
-        if (grocery.canonical && !existing.canonicalDisplay) {
-          existing.displayName = toDisplayName(grocery.text);
-          existing.canonicalDisplay = true;
-        } else if (!grocery.canonical && !existing.canonicalDisplay) {
-          existing.displayName = pickDisplayName(existing.displayName, toDisplayName(grocery.text));
-        }
-        // canonical + canonical: keep the first (they normalize to the same key)
-        existing.recipeIds.add(recipe.id);
-      } else {
-        accumulator.set(key, {
-          normalizedName: matchingKey,
-          displayName: toDisplayName(grocery.text),
-          canonicalDisplay: grocery.canonical,
-          items: [{ quantity: adjustedQuantity, unit: normalizedUnit }],
-          category: ingredient.category,
-          recipeIds: new Set([recipe.id]),
-        });
-      }
+      if (existing) combine(existing, entry);
+      else accumulator.set(key, entry);
     }
   }
 
-  // Merge and sort
-  const merged: MergedIngredient[] = [];
-  for (const entry of accumulator.values()) {
-    const { quantity, unit } = mergeQuantities(entry.items);
-    merged.push({
-      name: entry.normalizedName,
-      displayName: entry.displayName,
-      quantity,
-      unit,
-      category: INGREDIENT_TO_GROCERY_CATEGORY[entry.category],
-      store: "trader-joes", // default, can be overridden later via ingredients catalog
-      recipeIds: Array.from(entry.recipeIds),
-    });
+  // "salt" next to "1 tsp salt" is one item: 1 tsp + some
+  const isMeasured = (entry: AccumulatorEntry) => entry.items.some((i) => i.quantity !== null);
+  for (const [key, entry] of [...accumulator]) {
+    if (key !== `${entry.name}|` || isMeasured(entry)) continue;
+    const measured = [...accumulator].filter(([, e]) => e.name === entry.name && isMeasured(e));
+    if (measured.length === 0) continue;
+    combine(measured.sort(([a], [b]) => (a < b ? -1 : 1))[0][1], entry);
+    accumulator.delete(key);
   }
+
+  const merged: MergedIngredient[] = [...accumulator].map(([matchKey, entry]) => ({
+    name: entry.name,
+    matchKey,
+    displayName: entry.displayName,
+    ...mergeQuantities(entry.items),
+    category: mostCommonCategory(entry.categories),
+    store: "trader-joes", // default, can be overridden later via ingredients catalog
+    recipeIds: Array.from(entry.recipeIds),
+  }));
 
   // Sort by category order, then alphabetically within category
   const categoryOrder = GROCERY_CATEGORY_ORDER;
   merged.sort((a, b) => {
     const catDiff = categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category);
     if (catDiff !== 0) return catDiff;
-    return a.displayName.localeCompare(b.displayName);
+    return a.displayName.localeCompare(b.displayName) || (a.matchKey < b.matchKey ? -1 : 1);
   });
 
   return merged;

@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { getMealPlanWithRecipes } from "@/lib/mealPlans";
-import {
-  generateGroceryItems,
-  getOrCreateGroceryListByWeek,
-  mergeRecipeItemsIntoList,
-} from "@/lib/groceryList";
-import { normalizeForMatching } from "@/lib/ingredientMerge";
-import { getPantryItems } from "@/lib/pantryItems";
+import { getOrCreateGroceryListByWeek, syncRecipesIntoList } from "@/lib/groceryList";
 import { isWeekStart, WEEK_START_ERROR } from "@/lib/weekDates";
 
 export async function GET(request: NextRequest) {
@@ -27,6 +21,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/** Bring the week's list up to date with its plan; creates it if needed. */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -38,35 +33,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { plan, meals } = await getMealPlanWithRecipes(body.weekStart);
-    if (!plan || meals.length === 0) {
-      return NextResponse.json(
-        { error: "No meals to generate from. Add meals first." },
-        { status: 400 },
-      );
-    }
-
-    // Get or create the list for this week
-    const { list } = await getOrCreateGroceryListByWeek(body.weekStart);
-
-    // Generate recipe items from meals
-    const recipeItems = generateGroceryItems(meals);
-
-    // Build pantry matching keys for auto-dismissal (fuzzy matching)
-    const pantryItems = await getPantryItems();
-    const pantryNames = new Set(
-      pantryItems.map((p) => normalizeForMatching(p.name)),
-    );
-
-    // Merge recipe items into existing list (preserves manual items)
-    const result = await mergeRecipeItemsIntoList(
-      list.id,
-      plan.id,
-      recipeItems,
-      pantryNames,
-    );
-
-    return NextResponse.json(result);
+    const [{ plan, meals }, { list }] = await Promise.all([
+      getMealPlanWithRecipes(body.weekStart),
+      getOrCreateGroceryListByWeek(body.weekStart),
+    ]);
+    return NextResponse.json(await syncRecipesIntoList(list, plan?.id ?? null, meals));
   } catch (error) {
     return apiError(error, "Failed to generate grocery list");
   }

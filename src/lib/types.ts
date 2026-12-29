@@ -97,6 +97,9 @@ export interface MealPlanRecipe {
 
 export type GroceryListStatus = "edit" | "shop" | "completed";
 
+/** Recipes planned for a week, with the servings chosen (null: the recipe's own). */
+export type PlanSnapshot = Record<string, number | null>;
+
 export interface GroceryList {
   id: string;
   householdId: string;
@@ -104,6 +107,8 @@ export interface GroceryList {
   mealPlanId: string | null;
   status: GroceryListStatus;
   completedAt: string | null;
+  /** The planned recipes and servings it was last built from. */
+  builtFrom: PlanSnapshot | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -113,14 +118,23 @@ export interface GroceryListItem {
   householdId: string;
   groceryListId: string;
   name: string;
+  /** Its own amount. On an item someone added, recipes never change this:
+   *  what they need on top is in recipeQuantity. Show formatItemAmount(). */
   quantity: number | null;
   unit: string | null;
+  recipeQuantity: number | null;
+  recipeUnit: string | null;
+  /** Some recipe also needs an unmeasured amount: "1 tsp + some". */
+  plusSome: boolean;
   category: IngredientCategory;
   store: StoreName;
   checked: boolean;
   dismissed: boolean;
   recipeIds: string[]; // which recipes need this item
   isManual: boolean;
+  /** Which merged ingredient a recipe item stands for (MergedIngredient.matchKey).
+   *  Null on items people added, and on recipe items from before migration 024. */
+  matchKey: string | null;
   sortOrder: number;
 }
 
@@ -131,10 +145,14 @@ export type StoreName = "trader-joes" | "whole-foods" | "hmart" | "target" | "co
 export type GroceryDisplayCategory = "Protein" | "Produce" | "Dairy" | "Pantry" | "Other";
 
 export interface MergedIngredient {
-  name: string; // normalized name (lowercase, trimmed)
+  name: string; // name used for matching (see matchName)
+  /** Name plus kind of unit: one row per key on a list. */
+  matchKey: string;
   displayName: string; // human-readable name for UI
   quantity: number | null;
   unit: string | null;
+  /** Some recipe also needs an unmeasured amount: "1 tsp + some". */
+  plusSome: boolean;
   category: GroceryDisplayCategory;
   store: StoreName;
   recipeIds: string[]; // which recipes need this item

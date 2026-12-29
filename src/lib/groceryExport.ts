@@ -1,4 +1,5 @@
 import type { GroceryListItem, IngredientCategory } from "./types";
+import { formatItemAmount } from "./groceryAmount";
 import {
   INGREDIENT_TO_GROCERY_CATEGORY,
   GROCERY_CATEGORY_LABELS,
@@ -6,12 +7,11 @@ import {
 } from "./categoryMap";
 import { NON_TJ_STORES, STORE_LABELS } from "./types";
 
-/** Format quantity for clipboard display */
-function formatQty(quantity: number | null, unit: string | null): string {
-  if (quantity === null && unit === null) return "";
-  if (quantity === null) return unit ? ` (${unit})` : "";
-  if (unit === null) return quantity === 1 ? "" : ` x${quantity}`;
-  return ` ${quantity} ${unit}`;
+/** " x2", " 1 1/2 cup", " (jar)" when there is only a unit, "" for a single one */
+function amountSuffix(item: GroceryListItem): string {
+  const amount = formatItemAmount(item);
+  if (!amount || amount === "x1") return "";
+  return /^x?\d/.test(amount) ? ` ${amount}` : ` (${amount})`;
 }
 
 /**
@@ -49,7 +49,7 @@ export function formatForClipboard(items: GroceryListItem[]): string {
     if (catItems.length === 0) continue;
 
     const label = GROCERY_CATEGORY_LABELS[cat];
-    const lines = catItems.map((i) => `- [ ] ${i.name}${formatQty(i.quantity, i.unit)}`);
+    const lines = catItems.map((i) => `- [ ] ${i.name}${amountSuffix(i)}`);
     sections.push(`${label}\n${lines.join("\n")}`);
   }
 
@@ -59,7 +59,7 @@ export function formatForClipboard(items: GroceryListItem[]): string {
     if (storeItems.length === 0) continue;
 
     const label = STORE_LABELS[store];
-    const lines = storeItems.map((i) => `- [ ] ${i.name}${formatQty(i.quantity, i.unit)}`);
+    const lines = storeItems.map((i) => `- [ ] ${i.name}${amountSuffix(i)}`);
     sections.push(`${label}\n${lines.join("\n")}`);
   }
 

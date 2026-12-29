@@ -11,10 +11,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push:
 
 import GroceryListView from "../GroceryListView";
 
-const list: GroceryList = { id: "list1", householdId: "h", weekStart: "2026-09-13", mealPlanId: null, status: "edit", completedAt: null, createdAt: "", updatedAt: "" };
+const list: GroceryList = { id: "list1", householdId: "h", weekStart: "2026-09-13", mealPlanId: null, status: "edit", completedAt: null, builtFrom: null, createdAt: "", updatedAt: "" };
 
 function item(id: string, name: string, over: Partial<GroceryListItem> = {}): GroceryListItem {
-  return { id, householdId: "h", groceryListId: "list1", name, quantity: null, unit: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000, ...over };
+  return { id, householdId: "h", groceryListId: "list1", name, quantity: null, unit: null, recipeQuantity: null, recipeUnit: null, plusSome: false, matchKey: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000, ...over };
 }
 const yogurtStaple: PinnedGroceryItem = { id: "pin1", householdId: "h", name: "Yogurt", category: "Produce" as never, store: "trader-joes", quantity: null, unit: null, createdAt: "" };
 const milkStaple: PinnedGroceryItem = { id: "pin2", householdId: "h", name: "Milk", category: "Dairy" as never, store: "trader-joes", quantity: 1, unit: "gal", createdAt: "" };
@@ -27,8 +27,7 @@ function renderView(items: GroceryListItem[], pinned: PinnedGroceryItem[]) {
       initialList={list}
       initialItems={items}
       initialWeekStart="2026-09-13" currentWeekStart="2026-09-13"
-      hasMeals={false}
-      hasRecipeItems={false}
+      initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
       initialPantryItems={[]}
       initialPinnedItems={pinned}
       initialFrequentItems={[]}

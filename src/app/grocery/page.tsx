@@ -2,8 +2,7 @@ import AppShell from "@/components/AppShell";
 import Nav from "@/components/Nav";
 import GroceryListView from "@/components/GroceryListView";
 import { getDefaultWeek } from "@/lib/defaultWeek";
-import { getMealPlanWithRecipes } from "@/lib/mealPlans";
-import { getOrCreateGroceryListByWeek } from "@/lib/groceryList";
+import { getListPlan, getOrCreateGroceryListByWeek } from "@/lib/groceryList";
 import { getPinnedItems, getFrequentItems } from "@/lib/pinnedItems";
 import { getPantryItems } from "@/lib/pantryItems";
 
@@ -12,15 +11,13 @@ export const dynamic = "force-dynamic";
 export default async function GroceryPage() {
   const { weekStart, currentWeek } = await getDefaultWeek();
 
-  const [groceryData, { meals }, pinnedItems, frequentItems, pantryItems] = await Promise.all([
+  const [groceryData, listPlan, pinnedItems, frequentItems, pantryItems] = await Promise.all([
     getOrCreateGroceryListByWeek(weekStart),
-    getMealPlanWithRecipes(weekStart),
+    getListPlan(weekStart),
     getPinnedItems(),
     getFrequentItems(),
     getPantryItems(),
   ]);
-
-  const hasRecipeItems = groceryData.items.some((i) => i.recipeIds.length > 0);
 
   return (
     <AppShell>
@@ -31,8 +28,7 @@ export default async function GroceryPage() {
           initialItems={groceryData.items}
           initialWeekStart={weekStart}
           currentWeekStart={currentWeek}
-          hasMeals={meals.length > 0}
-          hasRecipeItems={hasRecipeItems}
+          initialListPlan={listPlan}
           initialPantryItems={pantryItems}
           initialPinnedItems={pinnedItems}
           initialFrequentItems={frequentItems}

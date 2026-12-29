@@ -29,6 +29,13 @@ This is decision support, not medical advice. Every number is an estimate.
 
 ## Phase 4: Grocery List — Design Decisions
 - **Generation**: Auto-dedup + quantity merge from meal plan ingredients using TypeScript heuristics (not Claude API). Explicit "Generate List" button, not auto-generated on page load.
+- **Updating the list**: generating again updates the list in place.
+  - Kept on recipe items: ticks, "have this already", store, section, name and order. Removed: items no recipe needs any more. Added: new ones, unticked.
+  - Amounts of recipe items follow the plan, so an amount changed by hand is replaced. If the amount of a ticked item changes, the app says so.
+  - Items people added, and weekly staples, keep their own amount, tick and "skip this week". What recipes need is added on top ("Eggs 12" + 3 = 15) and goes away with the recipe. When the units can't be added ("1 bag" and "200 g"), the recipe gets its own row.
+  - An empty plan can be applied too: it removes the recipe items.
+- **When the plan has changed**: the list remembers the recipes and servings it was built from. If the plan differs, the Grocery page offers "Update list" and the Plan page "Update grocery list", on both phones, until it is updated. While shopping, updating asks first.
+- **What counts as the same item**: fresh, dried, ground (ginger, turmeric, fennel, mustard), roasted, toasted and (un)sweetened are different products and stay apart. An unmeasured amount next to a measured one shows as "1 tsp + some". Amounts show as kitchen fractions.
 - **Categories**: 5 display categories — Protein (meat + seafood), Produce, Dairy, Snacks (manual-add only), Other (grains, canned, spices, condiments, etc.). Mapped from 11 `IngredientCategory` values.
 - **Store tagging**: TJ's default, tag exceptions only — Target (preferred), HMart, Whole Foods.
 - **Pinned items**: Staples (bananas, milk, yogurt) auto-added every week. Separate DB table from grocery list items.
@@ -37,7 +44,7 @@ This is decision support, not medical advice. Every number is an estimate.
 - **In-store UX**: Couple currently uses shared iCloud Note. Platemate generates the smart list, they paste into Notes. Transition path: PWA with real-time shared checking (Phase 5 for installability).
 - **Real-time**: Supabase realtime subscriptions for shared item checking between both users.
 - **Edit/Shop modes**: Two distinct modes — Edit (Sunday planning: dismiss items, change stores, add/remove) and Shop (in-store: checkboxes, copy to Notes). Solves checkbox ambiguity.
-- **Pantry staples**: Persistent auto-exclude list for items always at home (salt, olive oil). Auto-dismissed on generation, restorable per-week when you run out. Separate from per-week dismiss which resets on regeneration.
+- **Pantry staples**: Persistent auto-exclude list for items always at home (salt, olive oil). Auto-dismissed on generation, restorable per-week when you run out. Applied when an item first appears on a list; a later restore or per-week dismiss is kept.
 
 ## Phase 5: USDA Nutrition — Design Decisions
 **Not built. Superseded by the 2026-11 audit plan.**
@@ -94,7 +101,7 @@ Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
 - **Phone to phone**: a check is broadcast to the partner's phone at the moment of the tap; the database write follows and stays the source of truth. The app re-reads the list after every reconnect and every 10 seconds while shopping, so a dropped connection cannot leave the two phones disagreeing.
 - **App shell in the store**: on phones the grocery list scrolls between the header and the tab bar; the bar never overlays the list.
 - **Which week opens**: a week picked by hand (remembered for 12 hours on that device), else next week once this week's shop is completed or next week has a meal planned, else this week. The server decides what "this week" is.
-- **Servings per planned meal**: a planned recipe can make more or fewer servings that week (Double, or one at a time) without changing the saved recipe. Grocery amounts and weekly nutrition follow. Changing it after the list was made shows a reminder to regenerate, which starts recipe items over unticked. The recipe page scales ingredient amounts the same way; the text of the steps, cooking times and pan sizes are not scaled, and the page says so.
+- **Servings per planned meal**: a planned recipe can make more or fewer servings that week (Double, or one at a time) without changing the saved recipe. Grocery amounts and weekly nutrition follow. Changing it after the list was made offers to update the list (Phase 4). The recipe page scales ingredient amounts the same way; the text of the steps, cooking times and pan sizes are not scaled, and the page says so.
 - **Ratings**: 1-5 stars per person; the household average drives the stars, filter and sort when picking meals.
 
 ## Success Metrics

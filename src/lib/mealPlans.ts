@@ -130,13 +130,13 @@ export async function getMealPlanRecipeIds(mealPlanId: string): Promise<string[]
   return (data ?? []).map((row) => row.recipe_id);
 }
 
-/** Returns the planned meal's ID, or null when the recipe isn't one of the
- *  active household's. */
+/** Returns the planned meal, or null when the recipe isn't one of the active
+ *  household's. Planning a recipe twice returns the meal already there. */
 export async function addRecipeToMealPlan(
   mealPlanId: string,
   recipeId: string,
   mealType: MealType,
-): Promise<string | null> {
+): Promise<MealPlanRecipe | null> {
   if (!(await recipeIdInActiveHousehold(recipeId))) return null;
   const supabase = await createClient();
   const householdId = await getActiveHouseholdId();
@@ -149,11 +149,20 @@ export async function addRecipeToMealPlan(
       day_of_week: 0, // unassigned — Phase 3 uses unordered sets
       meal_type: mealType,
     })
-    .select("id")
+    .select()
     .single();
 
-  if (error) throw error;
-  return data.id;
+  if (!error) return rowToMealPlanRecipe(data);
+  // Unique violation: a double tap, or the other phone just added it
+  if (error.code !== "23505") throw error;
+  const existing = await supabase
+    .from("meal_plan_recipes")
+    .select()
+    .eq("meal_plan_id", mealPlanId)
+    .eq("recipe_id", recipeId)
+    .single();
+  if (existing.error) throw existing.error;
+  return rowToMealPlanRecipe(existing.data);
 }
 
 /** Plan a meal for a number of servings; null goes back to the recipe's own.

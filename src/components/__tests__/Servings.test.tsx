@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Recipe } from "@/lib/types";
+import type { PlanSnapshot, Recipe } from "@/lib/types";
 import { deduplicateIngredients } from "@/lib/ingredientMerge";
 
 vi.mock("next/navigation", () => ({
@@ -32,10 +32,11 @@ beforeEach(() => {
   vi.stubGlobal("alert", vi.fn());
   vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) =>
     new Promise<Response>((resolve) => {
+      if (url.startsWith("/api/grocery-lists/plan")) return resolve(new Response("{}", { status: 500 }));
       saves.push({
         url,
         servings: JSON.parse(init.body as string).servings,
-        answer: (body = { success: true, groceryListOutdated: false }, status = 200) => resolve(new Response(JSON.stringify(body), { status })),
+        answer: (body = { success: true }, status = 200) => resolve(new Response(JSON.stringify(body), { status })),
       });
     }),
   ));
@@ -43,12 +44,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("servings on the plan", () => {
-  const renderPlan = (servingsOverride: number | null = null) =>
+  const renderPlan = (servingsOverride: number | null = null, builtFrom: PlanSnapshot | null = null) =>
     render(
-      <WeeklyPlanner initialRecipes={[recipe]} initialPlan={null} initialMeals={[{ ...meal, servingsOverride }]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
+      <WeeklyPlanner initialRecipes={[recipe]} initialPlan={null} initialMeals={[{ ...meal, servingsOverride }]} initialListPlan={{ builtFrom, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
     );
   const stepper = () => within(screen.getByRole("group", { name: "Servings of Lentil Soup" }));
-  const reminder = () => screen.queryByText(/grocery list was made before/);
+  const reminder = () => screen.queryByText(/Your plan changed since the grocery list was made/);
 
   it("doubles in one tap, saves it, and opens the recipe at those servings", async () => {
     const user = userEvent.setup();
@@ -92,15 +93,21 @@ describe("servings on the plan", () => {
     expect(alert).toHaveBeenCalledWith("That meal is no longer in the plan");
   });
 
-  it("reminds about an already made grocery list until the servings are put back", async () => {
+  it("offers to update an already made grocery list until the servings are put back", async () => {
     const user = userEvent.setup();
-    renderPlan();
-    await user.click(stepper().getByRole("button", { name: "Double" }));
+    renderPlan(null, { r1: null });
     expect(reminder()).toBeNull();
-    saves[0].answer({ success: true, groceryListOutdated: true });
-    await waitFor(() => expect(reminder()).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /^Grocery list/ })).toHaveAttribute("href", "/grocery");
+    await user.click(stepper().getByRole("button", { name: "Double" }));
+    expect(reminder()).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Update grocery list/ })).toHaveAttribute("href", "/grocery");
     await user.click(stepper().getByRole("button", { name: "Reset to 2" }));
     expect(reminder()).toBeNull();
+  });
+
+  it("still offers it when the plan is opened again later", () => {
+    renderPlan(4, { r1: null });
+    expect(reminder()).toBeInTheDocument();
   });
 });
 

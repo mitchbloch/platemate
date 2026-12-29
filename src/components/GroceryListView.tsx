@@ -4,12 +4,15 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { useGroceryQueue } from "@/hooks/useGroceryQueue";
 import { useGroceryRealtime } from "@/hooks/useGroceryRealtime";
+import { useListPlan } from "@/hooks/useListPlan";
 import { apiFetch } from "@/lib/apiFetch";
 import { upsertItem, withChange, type SyncField } from "@/lib/grocerySync";
 import type { GroceryList, GroceryListItem, GroceryListStatus, GroceryListWithItems, GroceryDisplayCategory, IngredientCategory, PantryItem, PinnedGroceryItem, StoreName } from "@/lib/types";
 import { INGREDIENT_TO_GROCERY_CATEGORY, GROCERY_CATEGORY_LABELS, GROCERY_CATEGORY_ORDER, toGroceryDisplayCategory } from "@/lib/categoryMap";
 import { NON_TJ_STORES, STORE_LABELS } from "@/lib/types";
+import { formatItemAmount } from "@/lib/groceryAmount";
 import { formatForClipboard } from "@/lib/groceryExport";
+import { isBuilt, isListOutdated, type ListPlan } from "@/lib/listPlan";
 import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import { findStapleListItem, indexStaples, stapleForItem } from "@/lib/weeklyStaples";
 import { useToast, ToastContainer } from "@/components/Toast";
@@ -45,8 +48,7 @@ interface GroceryListViewProps {
   initialWeekStart: string;
   /** This week, as the server sees it. */
   currentWeekStart: string;
-  hasMeals: boolean;
-  hasRecipeItems: boolean;
+  initialListPlan: ListPlan;
   initialPantryItems: PantryItem[];
   initialPinnedItems: PinnedGroceryItem[];
   initialFrequentItems: FrequentItem[];
@@ -56,14 +58,6 @@ interface GroceryListViewProps {
 const EDIT_TIMEOUT_MS = 20_000;
 /** Generating reads every planned recipe, so it can outlast the usual limit. */
 const GENERATE_TIMEOUT_MS = 60_000;
-
-/** Format quantity for display */
-function formatQuantity(quantity: number | null, unit: string | null): string {
-  if (quantity === null && unit === null) return "";
-  if (quantity === null) return unit ?? "";
-  if (unit === null) return `x${quantity}`;
-  return `${quantity} ${unit}`;
-}
 
 /** Map IngredientCategory to GroceryDisplayCategory */
 function toDisplayCategory(category: IngredientCategory): GroceryDisplayCategory {
@@ -88,8 +82,7 @@ export default function GroceryListView({
   initialItems,
   initialWeekStart,
   currentWeekStart,
-  hasMeals: initialHasMeals,
-  hasRecipeItems: initialHasRecipeItems,
+  initialListPlan,
   initialPantryItems,
   initialPinnedItems,
   initialFrequentItems,
@@ -97,8 +90,7 @@ export default function GroceryListView({
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [list, setList] = useState<GroceryList | null>(initialList);
   const [items, setItems] = useState<GroceryListItem[]>(initialItems);
-  const [hasMeals, setHasMeals] = useState(initialHasMeals);
-  const [hasRecipeItems, setHasRecipeItems] = useState(initialHasRecipeItems);
+  const { listPlan, setListPlan } = useListPlan(weekStart, initialListPlan);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [addingItem, setAddingItem] = useState<string | null>(null);
@@ -122,6 +114,8 @@ export default function GroceryListView({
   const [closeKey, setCloseKey] = useState(0);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [pantryBanner, setPantryBanner] = useState<GroceryListItem[]>([]);
+  // Ticked items that need another amount since the last update
+  const [changedTicked, setChangedTicked] = useState<{ id: string; name: string; before: string; now: string }[]>([]);
   const { toasts, showToast } = useToast();
 
   const hasInteractedRef = useRef(false);
@@ -226,10 +220,7 @@ export default function GroceryListView({
     const token = ++fetchSeq.current;
     const requestedAt = Date.now();
     setLoading(true);
-    const [grocery, plan] = await Promise.all([
-      apiFetch<GroceryListWithItems>(`/api/grocery-lists?week=${week}`),
-      apiFetch<{ meals: unknown[] }>(`/api/meal-plans?week=${week}`),
-    ]);
+    const grocery = await apiFetch<GroceryListWithItems>(`/api/grocery-lists?week=${week}`);
     if (token !== fetchSeq.current) return; // stale — a newer navigation won
     setLoading(false);
 
@@ -243,10 +234,8 @@ export default function GroceryListView({
     rememberWeek(week);
     setList(newList);
     setItems(queue.mergeSnapshot(newItems, requestedAt));
-    setHasRecipeItems(newItems.some((i) => i.recipeIds.length > 0));
     // Completed weeks show in the read-only edit view
     setMode(newList.status === "shop" ? "shop" : "edit");
-    setHasMeals((plan.data?.meals.length ?? 0) > 0);
   }, [queue, showToast]);
 
   // ── Navigation ──
@@ -255,6 +244,7 @@ export default function GroceryListView({
   // over to a week the user hasn't checked anything off in.
   function changeWeek(newWeek: string) {
     setWeekStart(newWeek);
+    setChangedTicked([]);
     hasInteractedRef.current = false;
     setShowCompletionModal(false);
   }
@@ -330,7 +320,10 @@ export default function GroceryListView({
 
   // ── Generate List ──
 
-  async function generateList() {
+  /** Make the list match the plan. Ticks, stores and people's own items stay. */
+  async function updateList() {
+    if (mode === "shop" && !confirm("Update the list from the plan? Checked items are kept.")) return;
+    const ticked = new Map(items.filter((i) => i.checked && !i.dismissed).map((i) => [i.id, formatItemAmount(i)]));
     setGenerating(true);
     const requestedAt = Date.now();
     const { data, error } = await trackEdit(() =>
@@ -342,14 +335,20 @@ export default function GroceryListView({
     );
     setGenerating(false);
     if (!data) {
-      alert(error || "Failed to generate list");
+      alert(error || "Failed to update the list");
       return;
     }
     setList(data.list);
     setItems(queue.mergeSnapshot(data.items, requestedAt));
-    setHasRecipeItems(true);
-    setMode("edit");
+    const { builtFrom } = data.list;
+    setListPlan({ builtFrom, planned: builtFrom ?? {}, completed: false });
     bumpCloseKey();
+    setChangedTicked(
+      data.items.flatMap((i) => {
+        const [before, now] = [ticked.get(i.id), formatItemAmount(i)];
+        return before === undefined || before === now ? [] : [{ id: i.id, name: i.name, before, now }];
+      }),
+    );
 
     // Show pantry banner for auto-dismissed items
     const dismissedNames = new Set(data.pantryDismissedNames ?? []);
@@ -486,7 +485,7 @@ export default function GroceryListView({
 
       // Match on the staple's OLD name — that's what this week's row is called
       const copy = findStapleListItem(items, previous);
-      if (copy && !copy.checked) {
+      if (copy?.isManual && !copy.checked) {
         await editItem(copy, updates);
       }
       showToast(`"${updates.name}" updated`, "success");
@@ -808,6 +807,9 @@ export default function GroceryListView({
   const checkedCount = activeItems.filter((i) => i.checked).length;
   const activeCount = activeItems.length;
   const isCompleted = list?.status === "completed";
+  const hasRecipeItems = listPlan !== null && isBuilt(listPlan.builtFrom);
+  const hasMeals = listPlan !== null && Object.keys(listPlan.planned).length > 0;
+  const outdated = listPlan !== null && !isCompleted && isListOutdated(listPlan.builtFrom, listPlan.planned);
 
   return (
     <div className="space-y-6">
@@ -867,12 +869,45 @@ export default function GroceryListView({
                 Meals planned &mdash; ready to generate grocery items from recipes
               </p>
               <button
-                onClick={generateList}
+                onClick={updateList}
                 disabled={generating}
                 className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark disabled:opacity-50"
               >
                 {generating ? "Generating..." : "Generate from Meals"}
               </button>
+            </div>
+          )}
+
+          {outdated && (
+            <div role="status" className="flex flex-col gap-3 rounded-2xl border border-gold-light bg-gold-light/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-text">
+                Your plan changed since this list was built. Updating keeps your ticks, stores and own items.
+              </p>
+              <button
+                onClick={updateList}
+                disabled={generating}
+                className="min-h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark disabled:opacity-50"
+              >
+                {generating ? "Updating..." : "Update list"}
+              </button>
+            </div>
+          )}
+
+          {changedTicked.length > 0 && (
+            <div role="status" className="rounded-2xl border border-gold-light bg-gold-light/50 px-4 py-3 text-sm text-text">
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-medium">Already ticked, but the amount changed:</p>
+                <button onClick={() => setChangedTicked([])} className="-my-3 min-h-11 shrink-0 text-xs text-text-muted hover:text-text-secondary">
+                  Dismiss
+                </button>
+              </div>
+              <ul className="mt-1">
+                {changedTicked.map(({ id, name, before, now }) => (
+                  <li key={id}>
+                    {name}: {now || "no amount"} (was {before || "no amount"})
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -909,13 +944,13 @@ export default function GroceryListView({
                       >
                         Ready to Shop
                       </button>
-                      {hasMeals && hasRecipeItems && (
+                      {hasRecipeItems && !outdated && (
                         <button
-                          onClick={generateList}
+                          onClick={updateList}
                           disabled={generating}
                           className="rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors hover:bg-border-light disabled:opacity-50"
                         >
-                          {generating ? "..." : "Regenerate"}
+                          {generating ? "Updating..." : "Update list"}
                         </button>
                       )}
                     </>
@@ -1240,9 +1275,9 @@ export default function GroceryListView({
                             <span className="text-sm text-text-muted">
                               {item.name}
                             </span>
-                            {formatQuantity(item.quantity, item.unit) && (
+                            {formatItemAmount(item) && (
                               <span className="text-xs text-text-muted">
-                                {formatQuantity(item.quantity, item.unit)}
+                                {formatItemAmount(item)}
                               </span>
                             )}
                           </div>
@@ -1291,9 +1326,9 @@ export default function GroceryListView({
                             <span className="text-sm text-text-muted">
                               {item.name}
                             </span>
-                            {formatQuantity(item.quantity, item.unit) && (
+                            {formatItemAmount(item) && (
                               <span className="text-xs text-text-muted">
-                                {formatQuantity(item.quantity, item.unit)}
+                                {formatItemAmount(item)}
                               </span>
                             )}
                           </div>
@@ -1366,7 +1401,7 @@ function GroceryItemRow({
   const actionsRef = useRef<HTMLDivElement>(null);
   useClickOutside(storeMenuRef, () => setShowStoreMenu(false));
   useClickOutside(actionsRef, () => setShowActions(false));
-  const qty = formatQuantity(item.quantity, item.unit);
+  const qty = formatItemAmount(item);
 
   // Close menus when closeKey changes (mode switch, week nav, etc.) —
   // sync during render per React's "storing info from previous renders"
@@ -1446,6 +1481,7 @@ function GroceryItemRow({
           category: toDisplayCategory(item.category),
           store: item.store,
         }}
+        note={item.recipeQuantity === null ? undefined : `Your own amount. Recipes add ${formatItemAmount({ ...item, quantity: null, unit: null })}.`}
         onSave={onSaveEdit}
         onCancel={onCancelEdit}
       />
@@ -1596,11 +1632,13 @@ interface ItemEditValues {
 
 function ItemEditForm({
   initial,
+  note,
   submitLabel = "Save",
   onSave,
   onCancel,
 }: {
   initial: ItemEditValues;
+  note?: string;
   submitLabel?: string;
   onSave: (updates: { name: string; quantity: number | null; unit: string | null; category: string; store: StoreName }) => void;
   onCancel: () => void;
@@ -1658,6 +1696,7 @@ function ItemEditForm({
           className="w-40 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
         />
       </div>
+      {note && <p className="text-xs text-text-muted">{note}</p>}
       <div className="flex flex-wrap gap-2">
         <select
           value={category}

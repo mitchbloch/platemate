@@ -11,6 +11,10 @@ function makeItem(
     groceryListId: "list-1",
     quantity: null,
     unit: null,
+    recipeQuantity: null,
+    recipeUnit: null,
+    plusSome: false,
+    matchKey: null,
     category: "other",
     store: "trader-joes",
     checked: false,
@@ -115,6 +119,19 @@ describe("formatForClipboard", () => {
     expect(result).toContain("H Mart");
     expect(result).toContain("Whole Foods");
     expect(result).toContain("Other");
+  });
+
+  it("copies what the list shows: totals, fractions and + some", () => {
+    const result = formatForClipboard([
+      makeItem({ name: "Eggs", quantity: 12, recipeQuantity: 3, isManual: true }),
+      makeItem({ name: "Rice", quantity: 0.333, unit: "cup" }),
+      makeItem({ name: "Salt", quantity: 1, unit: "tsp", plusSome: true }),
+      makeItem({ name: "Pesto", unit: "jar" }),
+    ]);
+    expect(result).toContain("- [ ] Eggs x15");
+    expect(result).toContain("- [ ] Rice 1/3 cup");
+    expect(result).toContain("- [ ] Salt 1 tsp + some");
+    expect(result).toContain("- [ ] Pesto (jar)");
   });
 
   it("handles empty list", () => {

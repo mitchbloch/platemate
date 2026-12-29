@@ -31,9 +31,12 @@ export async function POST(request: NextRequest) {
       plan = { id: planId, householdId: "", weekStart: body.weekStart, notes: null, createdAt: "", updatedAt: "" };
     }
 
-    const id = await addRecipeToMealPlan(plan.id, body.recipeId, body.mealType);
-    if (!id) return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
-    return NextResponse.json({ planId: plan.id, id }, { status: 201 });
+    const meal = await addRecipeToMealPlan(plan.id, body.recipeId, body.mealType);
+    if (!meal) return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+    return NextResponse.json(
+      { planId: plan.id, id: meal.id, mealType: meal.mealType, servingsOverride: meal.servingsOverride },
+      { status: 201 },
+    );
   } catch (error) {
     return apiError(error, "Failed to add recipe to meal plan");
   }
