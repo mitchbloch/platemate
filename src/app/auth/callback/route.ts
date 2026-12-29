@@ -1,16 +1,12 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { safeInternalPath } from "@/lib/navigation";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextParam = searchParams.get("next");
-  // Only same-origin paths — "//host" or "https://host" would redirect away
-  const next =
-    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
-      ? nextParam
-      : "/signup?step=household";
+  const next = safeInternalPath(searchParams.get("next")) ?? "/signup?step=household";
 
   if (code) {
     const cookieStore = await cookies();
