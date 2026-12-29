@@ -202,7 +202,7 @@ export default function RecipeDetail({
         servingsControl={
           <ServingsStepper title={recipe.title} servings={servings} recipeServings={recipe.servings} onChange={setServings} />
         }
-        rating={<RecipeRating recipeId={recipe.id} ratings={ratings} />}
+        rating={<RecipeRating recipeId={recipe.id} ratings={ratings} onDelete={askToDelete} />}
         nutritionAction={
           nutritionWarnings(recipe).length > 0 && (
             <EstimateNutritionButton recipeId={recipe.id} label={recipe.nutrition ? "Re-estimate nutrition" : "Estimate nutrition"} />

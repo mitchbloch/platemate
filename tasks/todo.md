@@ -407,13 +407,15 @@ Merged, PR #59. No migration.
 - [x] USER: `npm run eval:import -- --parse --compare` before merging: 15 of 15
 
 ### Batch 7 follow-up: videos without recipe text
-Branch `feature/video-tiktok-copy`. Owner's report, 2026-12-29: a YouTube Short with an empty description failed with a message about a paywall.
+Merged, PR #60. Owner's report, 2026-12-29: a YouTube Short with an empty description failed with a message about a paywall.
 - [x] Look for the same creator's TikTok of the same dish
 - [x] A message that fits videos
-- [ ] USER: `npm run eval:import` with the search key before merging
+- [x] USER: `npm run eval:import` with the search key before merging: 16 of 16
 
-### Next, on its own: offer to delete a recipe rated 1 or 2 stars
-Owner's idea, 2026-12-29. A quiet offer under the stars, not a pop-up. It opens the delete warning, and says if the partner rated the recipe higher.
+### Offer to delete a recipe rated 1 or 2 stars
+Branch `feature/low-rating-delete`. Owner's idea, 2026-12-29. No migration.
+- [x] An offer under the stars, only right after rating and once the rating is saved; "Not now" hides it
+- [x] It opens the delete warning, and says if the partner rated the recipe higher
 
 ### Later batches
 - [ ] Batches 8 to 10: performance, nutrition depth, cook mode

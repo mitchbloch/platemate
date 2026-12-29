@@ -3,6 +3,8 @@ import type { Recipe } from "./types";
 /** Rating rules shared by the server and the browser. */
 
 export const MAX_RATING = 5;
+/** At this or below, you probably won't make it again */
+export const LOW_RATING = 2;
 
 /** Household average per recipe. A recipe nobody has rated has no entry. */
 export type RatingAverages = Record<string, number>;
