@@ -11,8 +11,13 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", async () => {
   const React = await import("react");
   const Link = React.forwardRef<HTMLAnchorElement, React.ComponentProps<"a"> & { href: string }>(
-    function Link({ href, children, ...rest }, ref) {
-      return <a ref={ref} href={href} {...rest}>{children}</a>;
+    function Link({ href, children, onClick, ...rest }, ref) {
+      // Like the real Link: run the handler, then stop the browser navigating
+      return (
+        <a ref={ref} href={href} onClick={(e) => { onClick?.(e); e.preventDefault(); }} {...rest}>
+          {children}
+        </a>
+      );
     },
   );
   return { default: Link, useLinkStatus: () => ({ pending: state.pending }) };

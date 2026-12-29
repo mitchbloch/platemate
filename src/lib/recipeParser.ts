@@ -10,6 +10,7 @@ import {
   asNumber,
   asStringOrNull,
 } from "./recipeValidation";
+import { RECIPE_MODEL } from "./models";
 import { SHOPPING_NAME_RULES, normalizeShoppingName } from "./shoppingName";
 import type { Deadline } from "./import/fetchPage";
 import { ImportFailure } from "./import/failure";
@@ -221,8 +222,7 @@ export async function parseRecipe(source: ImportSource, deadline: Deadline): Pro
   try {
     message = await getAnthropic().messages.create(
       {
-        // claude-sonnet-4-20250514 was retired June 2026 (every import 404ed)
-        model: "claude-sonnet-5-5",
+        model: RECIPE_MODEL,
         max_tokens: 16000,
         system: SYSTEM_PROMPT,
         // Structured outputs: the response is guaranteed to be valid JSON

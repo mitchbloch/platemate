@@ -5,14 +5,15 @@
  * Needs ANTHROPIC_API_KEY in .env.local. Costs a few cents.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { GENERATION_EFFORT, GENERATION_MODEL, GENERATION_RESPONSE_SCHEMA, buildSystemBlocks, toApiMessages, userTurnContent, validateGenerationResponse } from "../src/lib/recipeGeneration";
+import { GENERATION_EFFORT, GENERATION_RESPONSE_SCHEMA, buildSystemBlocks, toApiMessages, userTurnContent, validateGenerationResponse } from "../src/lib/recipeGeneration";
+import { RECIPE_MODEL } from "../src/lib/models";
 import type { GenerationMessage } from "../src/lib/types";
 import { loadEnvFile } from "./loadEnv";
 
 loadEnvFile(".env.local");
 const client = new Anthropic();
-// Defaults are what ships; override to compare, e.g. EVAL_MODEL=claude-sonnet-5 EVAL_EFFORT=high
-const MODEL = process.env.EVAL_MODEL ?? GENERATION_MODEL;
+// Defaults are what ships; override to compare, e.g. EVAL_MODEL=<model id> EVAL_EFFORT=high
+const MODEL = process.env.EVAL_MODEL ?? RECIPE_MODEL;
 const EFFORT = (process.env.EVAL_EFFORT ?? GENERATION_EFFORT) as "low" | "medium" | "high" | "xhigh" | "max";
 const household = { defaultServings: 2, dietaryPreferences: [] as string[], nutritionPriorities: [{ nutrient: "cholesterol" as const, rank: 1 }, { nutrient: "saturatedFat" as const, rank: 2 }] };
 const library = [
