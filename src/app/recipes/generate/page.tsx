@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Nav from "@/components/Nav";
 import RecipeGenerator from "@/components/RecipeGenerator";
+import { getWeekStart } from "@/lib/mealPlans";
 import { getGeneration, listActiveGenerations } from "@/lib/recipeGenerations";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function GenerateRecipePage({ searchParams }: { searchParam
         </div>
         {/* useSearchParams in the child needs a Suspense boundary */}
         <Suspense>
-          <RecipeGenerator drafts={drafts} initial={initial} />
+          <RecipeGenerator drafts={drafts} initial={initial} currentWeekStart={getWeekStart()} />
         </Suspense>
       </main>
     </>

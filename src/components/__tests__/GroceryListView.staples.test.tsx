@@ -26,7 +26,7 @@ function renderView(items: GroceryListItem[], pinned: PinnedGroceryItem[]) {
     <GroceryListView
       initialList={list}
       initialItems={items}
-      initialWeekStart="2026-09-13"
+      initialWeekStart="2026-09-13" currentWeekStart="2026-09-13"
       hasMeals={false}
       hasRecipeItems={false}
       initialPantryItems={[]}

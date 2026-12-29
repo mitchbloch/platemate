@@ -26,7 +26,7 @@ const recipes = [recipe("r1", "Chicken Tacos", { cuisine: "mexican" }), recipe("
 
 function renderPlanner() {
   return render(
-    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" lastCookedDates={{}} />,
+    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} />,
   );
 }
 

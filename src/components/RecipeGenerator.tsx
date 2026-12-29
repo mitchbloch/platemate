@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import type { GenerationMessage, ParsedRecipe, RecipeGeneration } from "@/lib/types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { MAX_PHOTOS, MAX_TURNS, countUserTurns } from "@/lib/recipeGeneration";
-import { getCurrentWeekStart } from "@/lib/weekDates";
 import { useUrlMirror } from "@/hooks/useUrlMirror";
 import { usePhotoAttachments, type Photo } from "@/hooks/usePhotoAttachments";
 import AttachedPhotos from "./AttachedPhotos";
@@ -14,6 +13,8 @@ import NutritionBadge from "./NutritionBadge";
 import { useToast, ToastContainer } from "./Toast";
 
 interface Props {
+  /** This week, as the server sees it. */
+  currentWeekStart: string;
   drafts: RecipeGeneration[];
   initial: RecipeGeneration | null;
 }
@@ -21,7 +22,7 @@ interface Props {
 const primaryBtn = "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark disabled:opacity-50";
 const secondaryBtn = "inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm text-text-secondary transition-colors hover:bg-border-light disabled:opacity-50";
 
-export default function RecipeGenerator({ drafts: initialDrafts, initial }: Props) {
+export default function RecipeGenerator({ drafts: initialDrafts, initial, currentWeekStart }: Props) {
   const router = useRouter();
   const { toasts, showToast } = useToast();
   const [drafts, setDrafts] = useState(initialDrafts);
@@ -117,7 +118,7 @@ export default function RecipeGenerator({ drafts: initialDrafts, initial }: Prop
     const res = await fetch("/api/meal-plans/recipes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ weekStart: getCurrentWeekStart(), recipeId, mealType }),
+      body: JSON.stringify({ weekStart: currentWeekStart, recipeId, mealType }),
     });
     showToast(res.ok ? "Added to this week's plan" : "Couldn't add to the plan", res.ok ? "success" : "error");
   }

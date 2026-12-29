@@ -500,35 +500,6 @@ export async function updateGroceryList(
   if (error) throw error;
 }
 
-/**
- * Smart week defaulting: if the current calendar week's list is completed,
- * return next week instead. Single-hop only.
- */
-export async function getSmartWeekStart(
-  currentWeekStart: string,
-): Promise<string> {
-  const supabase = await createClient();
-  const householdId = await getActiveHouseholdId();
-  const { data } = await supabase
-    .from("grocery_lists")
-    .select("week_start")
-    .eq("household_id", householdId)
-    .eq("status", "completed")
-    .eq("week_start", currentWeekStart)
-    .maybeSingle();
-
-  if (data) {
-    const d = new Date(currentWeekStart + "T00:00:00");
-    d.setDate(d.getDate() + 7);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
-
-  return currentWeekStart;
-}
-
 // ── Helpers ──
 
 /**

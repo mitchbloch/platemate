@@ -10,6 +10,7 @@ import type { GroceryList, GroceryListItem, GroceryListStatus, GroceryListWithIt
 import { INGREDIENT_TO_GROCERY_CATEGORY, GROCERY_CATEGORY_LABELS, GROCERY_CATEGORY_ORDER, toGroceryDisplayCategory } from "@/lib/categoryMap";
 import { NON_TJ_STORES, STORE_LABELS } from "@/lib/types";
 import { formatForClipboard } from "@/lib/groceryExport";
+import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import { findStapleListItem, indexStaples, stapleForItem } from "@/lib/weeklyStaples";
 import { useToast, ToastContainer } from "@/components/Toast";
 import CompletionModal from "@/components/CompletionModal";
@@ -42,6 +43,8 @@ interface GroceryListViewProps {
   initialList: GroceryList | null;
   initialItems: GroceryListItem[];
   initialWeekStart: string;
+  /** This week, as the server sees it. */
+  currentWeekStart: string;
   hasMeals: boolean;
   hasRecipeItems: boolean;
   initialPantryItems: PantryItem[];
@@ -51,34 +54,6 @@ interface GroceryListViewProps {
 
 /** Generating reads every planned recipe, so it can outlast the usual limit. */
 const GENERATE_TIMEOUT_MS = 60_000;
-
-/** Format a week start date as "Week of Mar 23" */
-function formatWeekLabel(weekStart: string): string {
-  const date = new Date(weekStart + "T00:00:00");
-  return `Week of ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
-}
-
-/** Format a Date as YYYY-MM-DD using local time (avoids UTC shift from toISOString) */
-function toLocalDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-/** Shift a week start by N weeks */
-function shiftWeek(weekStart: string, weeks: number): string {
-  const date = new Date(weekStart + "T00:00:00");
-  date.setDate(date.getDate() + weeks * 7);
-  return toLocalDateString(date);
-}
-
-/** Get Sunday of current week */
-function getCurrentWeekStart(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - d.getDay());
-  return toLocalDateString(d);
-}
 
 /** Format quantity for display */
 function formatQuantity(quantity: number | null, unit: string | null): string {
@@ -110,6 +85,7 @@ export default function GroceryListView({
   initialList,
   initialItems,
   initialWeekStart,
+  currentWeekStart,
   hasMeals: initialHasMeals,
   hasRecipeItems: initialHasRecipeItems,
   initialPantryItems,
@@ -189,7 +165,6 @@ export default function GroceryListView({
     }
   }, [mode, checkedCountForEffect, activeCountForEffect]);
 
-  const currentWeekStart = getCurrentWeekStart();
   const isCurrentWeek = weekStart === currentWeekStart;
 
   // Split items into active vs dismissed
@@ -257,6 +232,7 @@ export default function GroceryListView({
 
     if (!grocery.data) {
       setWeekStart(loadedWeekRef.current);
+      rememberWeek(loadedWeekRef.current);
       showToast("Couldn't load that week. Check your connection.");
       return;
     }
@@ -276,6 +252,7 @@ export default function GroceryListView({
   // over to a week the user hasn't checked anything off in.
   function changeWeek(newWeek: string) {
     setWeekStart(newWeek);
+    rememberWeek(newWeek);
     hasInteractedRef.current = false;
     setShowCompletionModal(false);
   }

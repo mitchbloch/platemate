@@ -22,7 +22,7 @@ function renderShopMode() {
     <GroceryListView
       initialList={shopList("list1", "2026-09-13")}
       initialItems={[item("i1", "list1", "Yogurt", false)]}
-      initialWeekStart="2026-09-13"
+      initialWeekStart="2026-09-13" currentWeekStart="2026-09-13"
       hasMeals={false}
       hasRecipeItems={false}
       initialPantryItems={[]}

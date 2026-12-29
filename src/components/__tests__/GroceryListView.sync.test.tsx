@@ -19,7 +19,7 @@ function item(id: string, name: string): GroceryListItem {
 }
 function renderView(status: GroceryList["status"], items: GroceryListItem[]) {
   return render(
-    <GroceryListView initialList={list(status)} initialItems={items} initialWeekStart={WEEK} hasMeals={false} hasRecipeItems={false}
+    <GroceryListView initialList={list(status)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} hasMeals={false} hasRecipeItems={false}
       initialPantryItems={[]} initialPinnedItems={[]} initialFrequentItems={[]} />,
   );
 }
@@ -70,6 +70,22 @@ describe("Grocery list on a bad connection", () => {
     expect(await screen.findByText(/Couldn't load that week/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Week of Sep 13");
     expect(screen.getByText("Yogurt")).toBeInTheDocument();
+  });
+
+  it("remembers the week you move to, but not one that failed to load", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const week = url.split("week=")[1];
+      if (week === "2026-09-27") throw new TypeError("Load failed");
+      return new Response(JSON.stringify({ list: { ...list("edit"), weekStart: week }, items: [], meals: [] }), { status: 200 });
+    }));
+    renderView("edit", [item("m1", "Yogurt")]);
+    await user.click(screen.getByRole("button", { name: /^Next/ }));
+    await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
+    expect(document.cookie).toContain("platemate-week=2026-09-20");
+    await user.click(screen.getByRole("button", { name: /^Next/ }));
+    await screen.findByText(/Couldn't load that week/);
+    expect(document.cookie).toContain("platemate-week=2026-09-20");
   });
 
   it("does not claim a week is completed when the save failed", async () => {

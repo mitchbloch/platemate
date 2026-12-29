@@ -7,13 +7,14 @@ import {
 } from "@/lib/groceryList";
 import { normalizeForMatching } from "@/lib/ingredientMerge";
 import { getPantryItems } from "@/lib/pantryItems";
+import { isWeekStart } from "@/lib/weekDates";
 
 export async function GET(request: NextRequest) {
   try {
     const week = request.nextUrl.searchParams.get("week");
-    if (!week) {
+    if (!isWeekStart(week)) {
       return NextResponse.json(
-        { error: "Missing required query parameter: week" },
+        { error: "Week must be a Sunday (YYYY-MM-DD)" },
         { status: 400 },
       );
     }
@@ -31,9 +32,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    if (!body.weekStart) {
+    if (!isWeekStart(body.weekStart)) {
       return NextResponse.json(
-        { error: "Missing required field: weekStart" },
+        { error: "Week must be a Sunday (YYYY-MM-DD)" },
         { status: 400 },
       );
     }

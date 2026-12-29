@@ -4,7 +4,7 @@ import { useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useUrlMirror } from "@/hooks/useUrlMirror";
-import { getCurrentWeekStart, toLocalDateString } from "@/lib/weekDates";
+import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import type { Recipe, MealPlan, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
@@ -21,20 +21,9 @@ interface WeeklyPlannerProps {
   initialPlan: MealPlan | null;
   initialMeals: MealWithRecipe[];
   initialWeekStart: string;
+  /** This week, as the server sees it. */
+  currentWeekStart: string;
   lastCookedDates: Record<string, string>;
-}
-
-/** Format a week start date as "Week of Mar 23" */
-function formatWeekLabel(weekStart: string): string {
-  const date = new Date(weekStart + "T00:00:00");
-  return `Week of ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
-}
-
-/** Shift a week start by N weeks */
-function shiftWeek(weekStart: string, weeks: number): string {
-  const date = new Date(weekStart + "T00:00:00");
-  date.setDate(date.getDate() + weeks * 7);
-  return toLocalDateString(date);
 }
 
 export default function WeeklyPlanner({
@@ -42,6 +31,7 @@ export default function WeeklyPlanner({
   initialPlan,
   initialMeals,
   initialWeekStart,
+  currentWeekStart,
   lastCookedDates: initialLastCookedDates,
 }: WeeklyPlannerProps) {
   const [weekStart, setWeekStart] = useState(initialWeekStart);
@@ -90,7 +80,6 @@ export default function WeeklyPlanner({
   const [checkedRecipeIds, setCheckedRecipeIds] = useState<Set<string>>(new Set());
   const [completing, setCompleting] = useState(false);
 
-  const currentWeekStart = getCurrentWeekStart();
   const isCurrentWeek = weekStart === currentWeekStart;
   const isPastWeek = weekStart < currentWeekStart;
 
@@ -184,6 +173,7 @@ export default function WeeklyPlanner({
   async function navigateWeek(direction: number) {
     const newWeek = shiftWeek(weekStart, direction);
     setWeekStart(newWeek);
+    rememberWeek(newWeek);
     setShowPicker(false);
     setShowCompletePrompt(false);
     await fetchWeekData(newWeek);
@@ -196,6 +186,7 @@ export default function WeeklyPlanner({
 
   async function goToCurrentWeek() {
     setWeekStart(currentWeekStart);
+    rememberWeek(currentWeekStart);
     setShowPicker(false);
     setShowCompletePrompt(false);
     await fetchWeekData(currentWeekStart);
