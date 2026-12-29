@@ -83,6 +83,14 @@ Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - **No invented recipes**: when the source has no recipe ("recipe in bio"), import says so instead of guessing.
 - **Drift check**: `npm run eval:import` runs one real link per source and reports each stage, so the next silent platform change is caught by a script.
 
+## Phase 10: In-Store Reliability, Planned Week, Ratings — Design Decisions
+Full spec and root causes: `tasks/phase10_in_store_and_ratings.md`.
+- **Never lose a check**: check-offs are queued on the device, retried until saved, and win over incoming data until then. If both people change the same item, the last save wins. Opening the app with no connection is unsupported; an already-open list keeps working.
+- **Phone to phone**: a check is broadcast to the partner's phone at the moment of the tap; the database write follows and stays the source of truth. The app re-reads the list after every reconnect and every 10 seconds while shopping, so a dropped connection cannot leave the two phones disagreeing.
+- **App shell in the store**: on phones the grocery list scrolls between the header and the tab bar; the bar never overlays the list.
+- **Which week opens**: a week picked by hand (remembered for 12 hours on that device), else next week once this week's shop is completed or next week has a meal planned, else this week. The server decides what "this week" is.
+- **Ratings**: 1-5 stars per person; the household average drives the stars, filter and sort when picking meals.
+
 ## Success Metrics
 - Can import a recipe from any major cooking site in <10 seconds
 - Imports are complete: every ingredient and step the source lists (structured data preferred over page text)
@@ -92,3 +100,4 @@ Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - Grocery list generation from meal plan in <2 seconds
 - Clipboard export matches existing Apple Notes format (paste-ready)
 - Grocery list is usable in-store on mobile
+- A check-off appears on the partner's phone within about a second on a normal connection

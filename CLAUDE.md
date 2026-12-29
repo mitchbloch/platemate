@@ -24,6 +24,9 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **Drift check**: `npm run eval:import` (one live URL per source; `-- --parse` adds Claude, a few cents) — run when an import source misbehaves or before touching `src/lib/import/`
 - **Unordered meal sets**: weekly planner uses sets (not day-assigned grids) — matches actual workflow
 - **Weeks start Sunday**: grocery shopping + first cook is Sunday
+- **Current week is server-owned**: pages compute it with `getWeekStart()` (America/New_York) and pass it down; client code never derives it from the device clock. Which week opens is decided in `src/lib/defaultWeek.ts`
+- **Grocery sync** (Phase 10): check-offs go through the queue in `src/lib/grocerySync.ts` (retried, stored on the device); pending changes win over server data. `useGroceryRealtime` owns the change feed, the private `grocery-live:<listId>` broadcast channel and the catch-up reads
+- **App shell**: `/grocery` on phones scrolls inside `.app-shell` with the tab bar docked below, not `position: fixed` (iOS leaves the viewport short after the keyboard closes)
 - **Optimistic UI**: meal add/remove updates state immediately, reverts on API failure
 
 ## Conventions

@@ -70,7 +70,9 @@ function TabContent({ children }: { children: ReactNode }) {
   );
 }
 
-export default function Nav() {
+/** `docked`: the bottom bar is a row in an <AppShell> instead of being fixed
+ *  over a scrolling document. */
+export default function Nav({ docked = false }: { docked?: boolean }) {
   const pathname = usePathname();
   // Highlight the tapped tab immediately instead of waiting for the server
   // render. Remembered together with the path it was tapped from, so a stale
@@ -111,7 +113,7 @@ export default function Nav() {
       </nav>
 
       {/* Mobile: logo-only top bar */}
-      <nav className="border-b border-border bg-surface sm:hidden">
+      <nav className="shrink-0 border-b border-border bg-surface sm:hidden">
         <div className="flex items-center justify-center px-4 py-3">
           <Link href="/" className="font-display text-xl font-semibold tracking-tight text-primary">
             Platemate
@@ -119,10 +121,13 @@ export default function Nav() {
         </div>
       </nav>
 
-      {/* Mobile: fixed bottom tab bar. Solid surface — backdrop-blur over
+      {/* Mobile: bottom tab bar. Solid surface — backdrop-blur over
           scrolling content is a compositing cost on iOS. */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-surface sm:hidden"
+        aria-label="Tabs"
+        className={`border-t border-border bg-surface sm:hidden ${
+          docked ? "order-last shrink-0" : "fixed bottom-0 left-0 right-0 z-50"
+        }`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="flex">
