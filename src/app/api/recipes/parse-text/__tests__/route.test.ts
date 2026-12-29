@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   parse: null as null | ((input: Input) => Promise<unknown>),
   calls: [] as Input[],
   deadlines: [] as { remainingMs(): number }[],
+  quota: null as null | ((kind: string) => Promise<string | null>),
 }));
 
 vi.mock("@/lib/recipeParser", () => ({
@@ -15,6 +16,7 @@ vi.mock("@/lib/recipeParser", () => ({
     return state.parse!(input);
   },
 }));
+vi.mock("@/lib/aiQuota", () => ({ consumeAiQuota: (kind: string) => state.quota!(kind) }));
 
 import { POST } from "../route";
 import { ImportFailure } from "@/lib/import/failure";
@@ -28,6 +30,7 @@ let info: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   state.calls = [];
   state.deadlines = [];
+  state.quota = async () => null;
   state.parse = async () => ({ title: "Chili" });
   info = vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -56,6 +59,32 @@ describe("POST /api/recipes/parse-text", () => {
     expect(JSON.parse(info.mock.calls[0][1] as string)).toMatchObject({ source: "screenshots", outcome: "ok" });
   });
 
+  it("counts the import before calling Claude", async () => {
+    const kinds: string[] = [];
+    state.quota = async (kind) => {
+      kinds.push(kind);
+      expect(state.calls).toEqual([]);
+      return null;
+    };
+    await post({ text: "1 lb turkey" });
+    expect(kinds).toEqual(["import"]);
+    expect(state.calls).toHaveLength(1);
+  });
+
+  it("returns 429 at the daily limit without calling Claude", async () => {
+    state.quota = async () => "You've reached today's import limit — try again tomorrow";
+    const res = await post({ text: "1 lb turkey" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "You've reached today's import limit — try again tomorrow", reason: "rate_limited" });
+    expect(state.calls).toEqual([]);
+  });
+
+  it("doesn't call Claude when the limit can't be checked", async () => {
+    state.quota = async () => { throw new Error("Couldn't check your daily limit — try again in a minute"); };
+    expect((await post({ text: "1 lb turkey" })).status).toBe(500);
+    expect(state.calls).toEqual([]);
+  });
+
   it("maps no_recipe to a 422 that keeps the user in Paste Text", async () => {
     state.parse = async () => {
       throw new ImportFailure("no_recipe");
@@ -79,10 +108,12 @@ describe("POST /api/recipes/parse-text", () => {
     [{ images: ["A".repeat(MAX_IMAGE_BASE64_CHARS + 1)] }, "A screenshot is too large — try a smaller one"],
     [{ images: ["data:image/png;base64,AAAA"] }, "Screenshots must be base64 JPEG"],
     [{ images: "AAAA" }, "Screenshots must be a list"],
-  ])("rejects bad input with 400 (%#)", async (body, error) => {
+  ])("rejects bad input with 400, without counting it (%#)", async (body, error) => {
+    state.quota = vi.fn();
     const res = await post(body);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error });
     expect(state.calls).toEqual([]);
+    expect(state.quota).not.toHaveBeenCalled();
   });
 });

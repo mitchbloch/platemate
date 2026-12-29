@@ -23,9 +23,6 @@ import type {
  *  route and `scripts/eval-generate.ts` so the eval exercises what ships. */
 export const GENERATION_EFFORT = "medium" as const;
 export const MAX_TURNS = 20;
-/** Household-wide ceiling on generation turns per rolling day — bounds
- *  spend even if someone keeps starting fresh chats. */
-export const MAX_TURNS_PER_DAY = 100;
 export const MAX_PHOTOS = 3;
 export const MAX_OPTIONS = 3;
 export const MAX_LIBRARY_MATCHES = 5;
