@@ -69,6 +69,12 @@ describe("updateSession (middleware)", () => {
     }
   });
 
+  it("lets the health check through to its own key check, and nothing beside it", async () => {
+    expect((await updateSession(request("/api/health"))).status).toBe(200);
+    expect((await updateSession(request("/api/health/x"))).status).toBe(401);
+    expect((await updateSession(request("/api/healthy"))).status).toBe(401);
+  });
+
   it("sends a signed-in user away from /login", async () => {
     state.claims = { sub: "u1" };
     const res = await updateSession(request("/login"));

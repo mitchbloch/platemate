@@ -108,6 +108,7 @@ CI (`.github/workflows/ci.yml`) runs lint, types, tests and build on every PR an
 ## Deployment
 - **Vercel**: https://platemate-psi.vercel.app
 - Auto-deploys on push to main via GitHub integration
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): shipping migrations, backups (private repo `mitchbloch/platemate-backups`), rebuilding the database, the daily health check
 - Env vars set in Vercel dashboard (Supabase URL, anon key, Anthropic API key)
 
 ## Environment Variables
@@ -116,6 +117,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://qsqehytthikcmiudbubs.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<set in .env.local + Vercel>
 ANTHROPIC_API_KEY=<set in .env.local + Vercel>
 BRAVE_SEARCH_API_KEY=<optional, set in .env.local + Vercel>
+HEALTH_CHECK_KEY=<Vercel only; the daily check in platemate-backups sends it>
 
 # Scripts only, never in Vercel
 SUPABASE_SERVICE_ROLE_KEY=<backfill script only, in .env.backfill.local>

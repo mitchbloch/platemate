@@ -13,7 +13,7 @@ Needs Node 24 (`.nvmrc`), a [Supabase](https://supabase.com) project and an Anth
 
 2. **Set up Supabase**
    - Create a project and copy its URL and anon key.
-   - Apply everything in `supabase/migrations/` in number order. Some early migrations don't replay cleanly on an empty database yet and need small manual fixes; a clean baseline is planned (Batch 2 in `tasks/todo.md`).
+   - Set up the database as described in [docs/RUNBOOK.md](docs/RUNBOOK.md#rebuilding-the-database-from-scratch). The early files in `supabase/migrations/` don't replay cleanly on an empty database.
 
 3. **Configure environment**
    ```bash
@@ -25,6 +25,7 @@ Needs Node 24 (`.nvmrc`), a [Supabase](https://supabase.com) project and an Anth
    | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Everything |
    | `ANTHROPIC_API_KEY` | Importing and generating recipes |
    | `BRAVE_SEARCH_API_KEY` | Optional: finding Instagram recipes posted elsewhere |
+   | `HEALTH_CHECK_KEY` | Production only: the daily health check |
 
 4. **Run locally**, then sign up in the app and create a household
    ```bash

@@ -41,9 +41,10 @@ export async function updateSession(request: NextRequest) {
   // Public routes that don't require auth
   const pathname = request.nextUrl.pathname;
   // Shared recipe pages (/r/<token>) are readable signed-out; saving from
-  // one goes through an authenticated API route.
+  // one goes through an authenticated API route. The health check has its
+  // own key.
   const isPublicRoute =
-    pathname === "/login" || pathname === "/signup" || pathname.startsWith("/auth/") || pathname.startsWith("/r/");
+    pathname === "/login" || pathname === "/signup" || pathname.startsWith("/auth/") || pathname.startsWith("/r/") || pathname === "/api/health";
   const currentPath = request.nextUrl.pathname + request.nextUrl.search;
 
   if (!user && !isPublicRoute) {
