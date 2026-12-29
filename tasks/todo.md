@@ -333,7 +333,8 @@ Branch `feature/sharing-and-membership`.
 - [x] Fixed: promoting, demoting and removing members always failed (policy recursion)
 - [x] Settings: "New code" button, invite code for admins only, clear reasons when a change is refused
 - [x] Tests, including the real migration; also run once against the production schema
-- [ ] USER: run migration 022 before merging, then promote and demote a member on the live site
+- [x] Migration 022 applied 2026-12-29
+- [ ] USER: promote and demote a member on the live site
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness
