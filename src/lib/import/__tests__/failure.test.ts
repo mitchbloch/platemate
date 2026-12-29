@@ -46,6 +46,10 @@ describe("importErrorResult", () => {
     expect(importErrorResult(new ImportFailure("timeout"), { ...ctx, source }).body.error).toBe("That took too long.");
   });
 
+  it("says when YouTube refused, which isn't always", () => {
+    expect(importErrorResult(new ImportFailure("blocked"), { ...ctx, source: "youtube" }).body.error).toBe("YouTube wouldn't let the app read that video.");
+  });
+
   it("turns anything else into a 500 that hides the cause, logged as an error", () => {
     expect(importErrorResult(new Error("secret detail"), ctx)).toEqual({
       status: 500,

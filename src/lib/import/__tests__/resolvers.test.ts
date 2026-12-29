@@ -8,6 +8,7 @@ import { ImportFailure } from "../failure";
 import {
   TIKTOK_VTT_URL,
   YT_DESCRIPTION,
+  YT_OEMBED,
   YT_WATCH,
   cloudflareChallenge,
   htmlResponse,
@@ -223,6 +224,44 @@ describe("extractImportSource — YouTube without recipe text", () => {
     const error = await failure(run());
     expect(error.reason).toBe("no_recipe");
     expect(error.detail).toContain(detail);
+  });
+
+  describe("when YouTube refuses the page", () => {
+    const refused = { [YT_WATCH]: () => htmlResponse(youTubePage({ status: "LOGIN_REQUIRED" })) };
+    const title = { [YT_OEMBED]: () => jsonResponse({ title: "The TASTIEST Sheetpan Chicken Kebabs! 🔥 #shorts", author_name: "Panacea Palm" }) };
+
+    it.each([
+      ["a bot check", refused],
+      ["an error status", { [YT_WATCH]: () => htmlResponse("Too many requests", 429) }],
+    ])("still finds the creator's TikTok after %s", async (_name, routes) => {
+      stubFetch({
+        ...routes,
+        ...title,
+        ...found,
+        [TIKTOK]: () => htmlResponse(tiktokPage()),
+        [TIKTOK_VTT_URL]: () => textResponse(tiktokVtt, "text/vtt"),
+      });
+      expect(await run()).toMatchObject({
+        sourceUrl: TIKTOK,
+        imageUrl: expect.stringContaining("i.ytimg.com"),
+        note: "YouTube wouldn't let the app read that video, so this came from TikTok — Panacea Palm. Check that it's the same recipe.",
+      });
+    });
+
+    it.each([
+      ["there is no matching TikTok", { ...title, ...search() }, "playability LOGIN_REQUIRED; no cross-post found"],
+      ["the title can't be read either", { [YT_OEMBED]: () => htmlResponse("Unauthorized", 401) }, "playability LOGIN_REQUIRED"],
+      ["the title lookup answers nonsense", { [YT_OEMBED]: () => jsonResponse({ title: 5 }) }, "playability LOGIN_REQUIRED"],
+    ])("reports the refusal when %s", async (_name, routes, detail) => {
+      stubFetch({ ...refused, ...routes });
+      expect(await failure(run())).toMatchObject({ reason: "blocked", detail });
+    });
+
+    it("doesn't look for a copy of a removed video", async () => {
+      const calls = stubFetch({ [YT_WATCH]: () => htmlResponse(youTubePage({ status: "ERROR", reason: "Video unavailable" })) });
+      expect((await failure(run())).reason).toBe("not_found");
+      expect(calls).toEqual([YT_WATCH]);
+    });
   });
 
   it("skips the search without a key", async () => {

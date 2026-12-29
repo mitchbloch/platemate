@@ -9,6 +9,7 @@ import { youTubeVideoId } from "../youtube";
 import {
   YT_DESCRIPTION,
   YT_ID,
+  YT_OEMBED,
   YT_WATCH,
   htmlResponse,
   redirectResponse,
@@ -66,7 +67,7 @@ describe("extractImportSource — YouTube", () => {
       [YT_WATCH]: () => htmlResponse(youTubePage({ status: "LOGIN_REQUIRED", reason: "Sign in to confirm you're not a bot" })),
     });
     expect((await failure(extractImportSource(YT_WATCH, createDeadline(5_000)))).reason).toBe("blocked");
-    expect(calls).toEqual([YT_WATCH]);
+    expect(calls).toEqual([YT_WATCH, YT_OEMBED]); // the title, only to search with
   });
 
   it("does not read the consent wall as content", async () => {

@@ -127,7 +127,7 @@ This section replaces the parts above that it contradicts.
 - The prompt no longer asks for missing details to be inferred. Ingredients and steps that aren't in the source are left out, and an amount that isn't given is null.
 - Instagram: the search result for a cross-post must share two significant words with the search result for the reel itself, else `blocked`. Instagram itself is still never fetched.
 - A YouTube description too short to hold the recipe: search TikTok for the same creator's post of the same dish, and import that. The TikTok handle must match the channel name, and the post must share at least two, and three quarters, of the title's significant words. Words that most recipe posts use ("high protein", "calories") don't count. The review screen says where the recipe came from. Without a match it is `no_recipe`. Not covered: a long description that only promotes something, which the model answers with `no_recipe`.
-- YouTube behind its bot check or consent page is `blocked`. The preview it still offers cuts the description at about 160 characters, so oEmbed and `og:description` are no longer used. GitHub's servers get the bot check (2026-12-29); Vercel's did not (a real import, same day).
+- YouTube behind its bot check or consent page is `blocked`. The preview it still offers cuts the description at about 160 characters, so `og:description` is no longer used. GitHub's servers always got the bot check on 2026-12-29; Vercel's got it on one import and not on another an hour apart. When refused, the title and channel come from YouTube's public oEmbed endpoint, only to search for the creator's TikTok as above. Without a match it stays `blocked`.
 
 **Structured data**
 - The ingredient lines are sent numbered, and the model returns each line's number (`sourceIndex`) instead of copying it. `raw` is filled in from the page. The numbers show exactly which lines were left out. It saves no real time: 49.9 s against 51.2 s in total over five sites.
@@ -145,6 +145,7 @@ This section replaces the parts above that it contradicts.
 | `too_long` | "That recipe is too long to import in one go." |
 | `refused` | "The assistant couldn't read that content." |
 | `no_recipe`, from a video link | "That video's caption or description doesn't include the full recipe." |
+| `blocked`, from YouTube | "YouTube wouldn't let the app read that video." |
 | `no_recipe`, from pasted text or screenshots | "Couldn't find a full recipe in that." |
 
 All are 422 with `canPaste: true`. Every 500 says "Couldn't read the recipe right now — try again in a minute"; the cause is only logged. The form also handles answers that aren't JSON, such as Vercel's own error pages.
