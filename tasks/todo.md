@@ -329,5 +329,6 @@ Branch `feature/grocery-in-store`.
 
 ### 11B: Ratings
 Branch `feature/meal-ratings`, after 11A.
-- [ ] Migration 020, DAL, API, recipe page, library and picker filter
+- [x] Migration 020, DAL, API, recipe page, library and picker filter
+- [x] Tests, lint, build, browser check, `/code-review`, PR
 - [ ] USER: apply migration 020 before merge

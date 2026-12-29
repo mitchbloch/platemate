@@ -1,4 +1,4 @@
--- Phase 10B: recipe ratings.
+-- Phase 11B: recipe ratings.
 --
 -- One 1-5 star rating per person per recipe. The whole household can see
 -- them (the app shows the average); each person can only write their own, and
