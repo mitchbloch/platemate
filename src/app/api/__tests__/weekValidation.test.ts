@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/mealPlans", () => ({
   getMealPlanWithRecipes: vi.fn(async () => ({ plan: null, meals: [] })),
+  getMealPlanWithSummaries: vi.fn(async () => ({ plan: null, meals: [] })),
   createMealPlan: vi.fn(async () => "p"),
   getMealPlanByWeek: vi.fn(async () => ({ id: "p" })),
   addRecipeToMealPlan: vi.fn(async () => ({ id: "m" })),

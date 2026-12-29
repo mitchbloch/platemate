@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { readUrlParam, useUrlMirror } from "@/hooks/useUrlMirror";
-import type { Recipe } from "@/lib/types";
+import type { RecipeSummary } from "@/lib/types";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
 import {
   matchesRatingFilter, parseRatingFilter, parseRecipeSort, RATING_FILTERS, RECIPE_SORTS, sortRecipes, type RatingAverages,
@@ -15,7 +15,7 @@ import RecipeSearchInput from "./RecipeSearchInput";
 /** The recipe grid with search, rating filter and sort. They live in the URL
  *  (`?q=&rating=&sort=`) so that going back from a recipe returns to the same
  *  view. */
-export default function RecipeLibrary({ recipes, ratings }: { recipes: Recipe[]; ratings: RatingAverages }) {
+export default function RecipeLibrary({ recipes, ratings }: { recipes: RecipeSummary[]; ratings: RatingAverages }) {
   // Only the initial value comes from the router; after mount the input owns
   // the query and the URL merely mirrors it.
   const searchParams = useSearchParams();

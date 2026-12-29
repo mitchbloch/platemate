@@ -5,7 +5,7 @@ import RecipeContent from "@/components/RecipeContent";
 import SaveSharedRecipe from "@/components/SaveSharedRecipe";
 import { getSharedRecipe } from "@/lib/recipeShares";
 import { recipeIdInActiveHousehold } from "@/lib/recipes";
-import { getUser } from "@/lib/supabase/auth";
+import { getUserId } from "@/lib/supabase/auth";
 import { CUISINE_LABELS } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +39,8 @@ export default async function SharedRecipePage({ params }: Params) {
   if (!shared) notFound();
 
   // Signed in? Then find out whether this recipe is already theirs.
-  const user = await getUser();
-  const viewer = user ? { ownedRecipeId: await recipeIdInActiveHousehold(shared.recipeId) } : null;
+  const userId = await getUserId();
+  const viewer = userId ? { ownedRecipeId: await recipeIdInActiveHousehold(shared.recipeId) } : null;
 
   const r = shared.recipe;
 

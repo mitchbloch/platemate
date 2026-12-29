@@ -76,6 +76,23 @@ export interface Recipe {
   updatedAt: string;
 }
 
+/** What lists of recipes show, search and sort by. Ingredients carry only
+ *  what search and the nutrition warnings need. */
+export type RecipeSummary = Pick<
+  Recipe,
+  | "id"
+  | "title"
+  | "cuisine"
+  | "mealType"
+  | "servings"
+  | "totalTimeMinutes"
+  | "nutrition"
+  | "nutritionStale"
+  | "dietaryFlags"
+  | "tags"
+  | "isSlowCooker"
+> & { ingredients: Pick<Ingredient, "name" | "category">[] };
+
 export interface MealPlan {
   id: string;
   householdId: string;

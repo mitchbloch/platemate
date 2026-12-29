@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
   names: new Map<string, string>(),
 }));
 vi.mock("../household", () => ({ getDisplayNames: async () => db.names }));
-vi.mock("../supabase/auth", () => ({ getActiveHouseholdId: async () => "hh", getUser: async () => db.user }));
+vi.mock("../supabase/auth", () => ({ getActiveHouseholdId: async () => "hh", getUserId: async () => db.user?.id ?? null }));
 vi.mock("../supabase/server", () => ({
   createClient: async () => ({
     from(table: string) {

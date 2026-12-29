@@ -1,7 +1,7 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
-import { recipeIdInActiveHousehold, rowToRecipe } from "./recipes";
-import type { MealPlan, MealPlanRecipe, Recipe, MealType } from "./types";
+import { RECIPE_SUMMARY_COLUMNS, recipeIdInActiveHousehold, rowToRecipe, rowToRecipeSummary } from "./recipes";
+import type { MealPlan, MealPlanRecipe, Recipe, RecipeSummary, MealType } from "./types";
 
 // ── Row Converters ──
 
@@ -93,29 +93,38 @@ export async function createMealPlan(weekStart: string, notes?: string): Promise
   return data.id;
 }
 
-/** Get a meal plan with all its recipes joined. Returns null plan + empty meals if no plan exists. */
-export async function getMealPlanWithRecipes(weekStart: string): Promise<{
-  plan: MealPlan | null;
-  meals: Array<MealPlanRecipe & { recipe: Recipe }>;
-}> {
+/** A week's plan and its recipes. Null plan and no meals if there is no plan. */
+async function loadWeek<R>(weekStart: string, recipeColumns: string, toRecipe: (row: Record<string, unknown>) => R) {
   const plan = await getMealPlanByWeek(weekStart);
   if (!plan) return { plan: null, meals: [] };
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("meal_plan_recipes")
-    .select("*, recipe:recipes(*)")
+    .select(`*, recipe:recipes(${recipeColumns})`)
     .eq("meal_plan_id", plan.id);
 
   if (error) throw error;
 
-  const meals = (data ?? []).flatMap((row) => {
+  const meals = ((data ?? []) as unknown as Record<string, unknown>[]).flatMap((row) => {
     const recipeRow = row.recipe as Record<string, unknown> | null;
     // Null when the recipe belongs to a household this person isn't in
-    return recipeRow ? [{ ...rowToMealPlanRecipe(row), recipe: rowToRecipe(recipeRow) }] : [];
+    return recipeRow ? [{ ...rowToMealPlanRecipe(row), recipe: toRecipe(recipeRow) }] : [];
   });
 
   return { plan, meals };
+}
+
+type Week<R> = Promise<{ plan: MealPlan | null; meals: Array<MealPlanRecipe & { recipe: R }> }>;
+
+/** A week with everything in its recipes, for building the grocery list. */
+export async function getMealPlanWithRecipes(weekStart: string): Week<Recipe> {
+  return loadWeek(weekStart, "*", rowToRecipe);
+}
+
+/** A week as Plan and Home show it. */
+export async function getMealPlanWithSummaries(weekStart: string): Week<RecipeSummary> {
+  return loadWeek(weekStart, RECIPE_SUMMARY_COLUMNS, rowToRecipeSummary);
 }
 
 /** Get just the recipe IDs in a plan (lightweight check for completion detection) */

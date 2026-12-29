@@ -79,7 +79,7 @@ This is decision support, not medical advice. Every number is an estimate.
 
 ## Phase 8: Mobile QoL + Share, Search, Staples, Generation — Design Decisions
 Full spec and root-cause table: `tasks/phase8_qol_and_features.md`.
-- **Data path**: Server pages must go through the DAL converters (`getRecipe`, `listRecipes`); raw rows never reach components. This was the root cause of "edits don't save".
+- **Data path**: Server pages must go through the DAL converters (`getRecipe`, `listRecipeSummaries`); raw rows never reach components. Lists (Recipes, Plan, Home) get a `RecipeSummary`, without steps and amounts; only the recipe page and server code that needs them load whole recipes. This was the root cause of "edits don't save".
 - **Editing model**: Ingredients are edited as structured fields (qty, unit, name, category, prep); `raw` is derived, never the source of truth. One `RecipeEditor` serves import review, detail edit, and generation.
 - **Mobile responsiveness**: Local JWT verification in middleware (project uses ES256 signing keys), per-request caching of the household lookup, loading skeletons on every route, instant pending state on the tab bar, 44px targets on repeated-tap controls, resume-from-background refresh after 5 minutes.
 - **Number inputs**: A shared `NumberField` keeps text while typing and commits a clamped number on blur — no coerce-on-keystroke anywhere.

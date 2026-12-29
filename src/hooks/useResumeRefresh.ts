@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 
 /** How long the app must be hidden before a resume triggers a refresh. */
 export const RESUME_REFRESH_AFTER_MS = 5 * 60 * 1000;
@@ -28,9 +27,10 @@ export function useResumeRefresh(thresholdMs: number = RESUME_REFRESH_AFTER_MS) 
       hiddenAt.current = null;
       if (since === null || Date.now() - since < thresholdMs) return;
 
-      // getSession() refreshes an expired token before we refetch
-      createClient()
-        .auth.getSession()
+      // getSession() refreshes an expired token before we refetch. Loaded
+      // here, because this runs on every page and the client is large.
+      import("@/lib/supabase/client")
+        .then(({ createClient }) => createClient().auth.getSession())
         .catch(() => undefined)
         .finally(() => router.refresh());
     }

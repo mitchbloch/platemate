@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { rowToRecipe } from "../recipes";
+import { matchesRecipeQuery } from "../recipeSearch";
+import { nutritionWarnings } from "../nutritionChecks";
+import { RECIPE_SUMMARY_COLUMNS, rowToRecipe, rowToRecipeSummary } from "../recipes";
 
 describe("rowToRecipe", () => {
   it("converts every snake_case column to the Recipe shape", () => {
@@ -76,5 +78,39 @@ describe("rowToRecipe", () => {
     const old = { name: "Rice", quantity: 1.5, unit: "cup", preparation: null, category: "grain", raw: "1 1/2 cups Rice" };
     const recent = { ...old, shoppingName: "rice" };
     expect(rowToRecipe({ ingredients: [old, recent] }).ingredients).toEqual([old, recent]);
+  });
+});
+
+describe("rowToRecipeSummary", () => {
+  const nutrition = { calories: 500, protein: 30, carbs: 50, fat: 20, saturatedFat: 5, fiber: 5, sodium: 600, cholesterol: 0 };
+  const row = {
+    id: "r1", household_id: "h1", title: "Tacos", source_url: "https://example.com", source_name: "Example", description: "Good",
+    cuisine: "mexican", meal_type: "dinner", difficulty: "easy", servings: 4, total_time_minutes: 25,
+    ingredients: [{ name: "chicken thighs", quantity: 2, unit: "lb", preparation: "diced", category: "meat", raw: "2 lb chicken thighs", shoppingName: "chicken" }],
+    instructions: ["Fry the chicken"], nutrition, nutrition_stale: true, dietary_flags: ["high-protein"], tags: ["quick"],
+    image_url: "https://example.com/a.jpg", is_slow_cooker: true, created_at: "2026-01-01", updated_at: "2026-01-02",
+  };
+
+  it("keeps what a list shows, and nothing else", () => {
+    expect(rowToRecipeSummary(row)).toEqual({
+      id: "r1", title: "Tacos", cuisine: "mexican", mealType: "dinner", servings: 4, totalTimeMinutes: 25,
+      ingredients: [{ name: "chicken thighs", category: "meat" }],
+      nutrition: rowToRecipe(row).nutrition, nutritionStale: true, dietaryFlags: rowToRecipe(row).dietaryFlags, tags: ["quick"], isSlowCooker: true,
+    });
+  });
+
+  // A column missing from the query would silently show as empty
+  it("asks the database for every column it reads", () => {
+    const columns = RECIPE_SUMMARY_COLUMNS.split(", ");
+    const selected = Object.fromEntries(Object.entries(row).filter(([column]) => columns.includes(column)));
+    expect(Object.keys(selected)).toHaveLength(columns.length);
+    expect(rowToRecipeSummary(selected)).toEqual(rowToRecipeSummary(row));
+  });
+
+  it("is enough for search and for the nutrition warnings", () => {
+    const summary = rowToRecipeSummary(row);
+    expect(matchesRecipeQuery(summary, "thighs quick mexican")).toBe(true);
+    expect(nutritionWarnings(summary)).toEqual(nutritionWarnings(rowToRecipe(row)));
+    expect(nutritionWarnings(summary)).toContain("0 mg cholesterol, but it contains chicken thighs");
   });
 });

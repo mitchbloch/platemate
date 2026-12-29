@@ -4,7 +4,7 @@ import { getNutritionFlags } from "./nutrition";
 /** The parts of a recipe that say whether its numbers can be trusted */
 export interface NutritionSource {
   nutrition: NutritionInfo | null;
-  ingredients: Ingredient[];
+  ingredients: Pick<Ingredient, "name" | "category">[];
   nutritionStale?: boolean;
 }
 
@@ -17,7 +17,7 @@ const NO_CHOLESTEROL =
 const PLANT_DAIRY =
   /\b(non[- ]?dairy|dairy[- ]free|almond|cashew|peanut|nut|seed|sunflower|coconut|oat|soy|rice|hemp|cocoa|shea|apple|pumpkin|cream of tartar|butter (?:beans?|lettuce))\b/i;
 
-function hasCholesterol({ name, category }: Ingredient): boolean {
+function hasCholesterol({ name, category }: Pick<Ingredient, "name" | "category">): boolean {
   if (NO_CHOLESTEROL.test(name)) return false;
   if (category === "meat" || category === "seafood") return true;
   return (category === "dairy" || DAIRY_OR_EGG.test(name)) && !PLANT_DAIRY.test(name);

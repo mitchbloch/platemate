@@ -7,7 +7,7 @@ let user: { id: string } | null;
 let profile: { data: unknown; error: unknown };
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user }, error: null }) },
+    auth: { getClaims: async () => ({ data: user && { claims: { sub: user.id } }, error: null }) },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => profile }) }) }),
   }),
 }));
