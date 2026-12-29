@@ -59,6 +59,8 @@ const CASES: Case[] = [
   { label: "TikTok, steps only spoken", url: "https://www.tiktok.com/@wantmorerecipes/video/7582982195417976082", expect: ["ok"], sections: ["CAPTION", "TRANSCRIPT"] },
   { label: "YouTube Short", url: "https://youtube.com/shorts/8j5Z9IHEAj8", expect: okUnlessCI, sections: ["CAPTION"], golden: { title: "chicken", minIngredients: 6 } },
   { label: "youtu.be", url: "https://youtu.be/8j5Z9IHEAj8", expect: okUnlessCI, sections: ["CAPTION"] },
+  // Empty description: only the search for the creator's TikTok finds the recipe
+  { label: "YouTube Short without text", url: "https://www.youtube.com/shorts/HXp5zCIhdU0", expect: process.env.CI ? ["blocked", "no_recipe"] : hasBrave ? ["ok"] : ["no_recipe"], sections: ["CAPTION"], golden: { title: "burger taco", minIngredients: 6 } },
   { label: "NYT Cooking", url: "https://cooking.nytimes.com/recipes/1017256-french-onion-soup", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "French Onion Soup", minIngredients: 8, cholesterol: [35, 75] } },
   { label: "BBC Good Food", url: "https://www.bbcgoodfood.com/recipes/easy-chocolate-cake", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "chocolate cake", minIngredients: 12, cholesterol: [30, 160] } },
   { label: "Minimalist Baker (WPRM)", url: "https://minimalistbaker.com/1-pot-butternut-squash-quinoa-chili/", expect: ["ok"], sections: ["STRUCTURED DATA"], golden: { title: "Quinoa Chili", minIngredients: 16, cholesterol: [0, 10] } },

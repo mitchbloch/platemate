@@ -95,7 +95,7 @@ describe("POST /api/recipes/parse-text", () => {
     const res = await post({ text: "recipe in bio!", sourceUrl: "https://www.tiktok.com/@u/video/1" });
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({
-      error: "Couldn't find a full recipe there (it may be behind a paywall).",
+      error: "Couldn't find a full recipe in that.",
       reason: "no_recipe",
       canPaste: true,
       sourceUrl: "https://www.tiktok.com/@u/video/1",

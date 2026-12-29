@@ -397,14 +397,20 @@ Merged 2026-12-29 (PR #58). No migration.
 - [ ] USER: try it on the live site
 
 ### Batch 7: Import robustness
-Branch `feature/import-robustness`. No migration.
+Merged, PR #59. No migration.
 - [x] Clear messages for slow, too long and refused imports; no raw errors
 - [x] A recipe without steps still opens for review
 - [x] Warnings on the review screen
 - [x] Structured recipes: the model points at ingredient lines instead of copying them
 - [x] Page text keeps `<header>` and `<form>`; Instagram matches are checked
 - [x] Evals with expected results; daily drift check
-- [ ] USER: `npm run eval:import -- --parse --compare` before merging
+- [x] USER: `npm run eval:import -- --parse --compare` before merging: 15 of 15
+
+### Batch 7 follow-up: videos without recipe text
+Branch `feature/video-tiktok-copy`. Owner's report, 2026-12-29: a YouTube Short with an empty description failed with a message about a paywall.
+- [x] Look for the same creator's TikTok of the same dish
+- [x] A message that fits videos
+- [ ] USER: `npm run eval:import` with the search key before merging
 
 ### Next, on its own: offer to delete a recipe rated 1 or 2 stars
 Owner's idea, 2026-12-29. A quiet offer under the stars, not a pop-up. It opens the delete warning, and says if the partner rated the recipe higher.

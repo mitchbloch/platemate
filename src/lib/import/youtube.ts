@@ -32,7 +32,13 @@ export function youTubeVideoId(url: string): string | null {
   return valid(match?.[1]);
 }
 
-export async function extractYouTube(url: string, deadline: Deadline): Promise<ImportSource> {
+export interface YouTubeVideo {
+  title: string;
+  author: string;
+  source: ImportSource;
+}
+
+export async function extractYouTube(url: string, deadline: Deadline): Promise<YouTubeVideo> {
   const id = youTubeVideoId(url);
   if (!id) throw new ImportFailure("unsupported", "not a YouTube video URL");
 
@@ -49,13 +55,17 @@ export async function extractYouTube(url: string, deadline: Deadline): Promise<I
     throw new ImportFailure("blocked", onConsentWall ? "consent wall" : `playability ${status ?? "unknown"}`);
   }
 
-  const { title, author, shortDescription } = player.videoDetails ?? {};
+  const { title = "", author = "", shortDescription } = player.videoDetails ?? {};
   const caption = [title, shortDescription?.trim()].filter(Boolean).join("\n\n");
   return {
-    sections: [{ label: "CAPTION", text: caption }],
-    images: [],
-    sourceName: creditedSourceName("YouTube", author),
-    imageUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-    sourceUrl: stripTracking(url),
+    title,
+    author,
+    source: {
+      sections: [{ label: "CAPTION", text: caption }],
+      images: [],
+      sourceName: creditedSourceName("YouTube", author),
+      imageUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      sourceUrl: stripTracking(url),
+    },
   };
 }

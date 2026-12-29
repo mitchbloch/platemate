@@ -34,6 +34,18 @@ describe("importErrorResult", () => {
     expect(importErrorResult(new ImportFailure(reason), ctx)).toMatchObject({ status: 422, body: { error: message, reason, canPaste: true } });
   });
 
+  it.each([
+    ["web", "Couldn't find a full recipe there (it may be behind a paywall)."],
+    ["youtube", "That video's caption or description doesn't include the full recipe."],
+    ["tiktok", "That video's caption or description doesn't include the full recipe."],
+    ["text", "Couldn't find a full recipe in that."],
+  ])("explains a missing recipe from %s", (source, message) => {
+    const { body } = importErrorResult(new ImportFailure("no_recipe"), { ...ctx, source });
+    expect(body).toMatchObject({ error: message, reason: "no_recipe", canPaste: true });
+    // Every other failure reads the same whatever the source
+    expect(importErrorResult(new ImportFailure("timeout"), { ...ctx, source }).body.error).toBe("That took too long.");
+  });
+
   it("turns anything else into a 500 that hides the cause, logged as an error", () => {
     expect(importErrorResult(new Error("secret detail"), ctx)).toEqual({
       status: 500,
