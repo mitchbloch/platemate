@@ -126,13 +126,13 @@
 - [x] Build passing, 57 tests
 
 ## Phase 5: Polish & Growth
-- [ ] iOS/mobile experience (evaluate PWA vs React Native vs Capacitor)
-- [ ] Multi-household support (household entity, scoped RLS, shared data)
-- [ ] Self-service sign-up + onboarding tutorial
+- [x] iOS/mobile experience: PWA (Phase 8)
+- [x] Multi-household support (migration 009)
+- [x] Self-service sign-up + onboarding tutorial
 - [ ] Recipe ratings feeding into recommendations
-- [ ] Improved ingredient normalization (includes fuzzy matching for grocery dedup)
-- [ ] USDA API for precise nutrition — see [phase5_usda_nutrition.md](phase5_usda_nutrition.md)
-- [ ] Smart grocery merge (Claude-assisted) — see [phase5b_smart_grocery_merge.md](phase5b_smart_grocery_merge.md) (depends on Phase 5)
+- [x] Improved ingredient normalization (Phases 7 and 8C)
+- ~~USDA API for precise nutrition~~ — not built, superseded by the 2026-11 audit ([old design](phase5_usda_nutrition.md))
+- ~~Smart grocery merge (Claude-assisted)~~ — not built, superseded by Phase 8C ([old design](phase5b_smart_grocery_merge.md))
 
 ## Phase 6: Security & Reliability Audit (2026-07-07) ✅
 
@@ -291,10 +291,25 @@ Trigger: user report — TikTok `tiktok.com/t/ZPLPoL8uG/` won't auto-import. Roo
 - [x] Browser walkthrough (local, phone width): TikTok link -> review -> saved ("TikTok — Panacea Palm", canonical link); AllRecipes -> fallback with cleaned link; 2 screenshots -> 9 ingredients / 6 steps; NYT -> French Onion Soup. FIXED fallback reason rendered below the fold
 - [ ] Draft PR; verify TikTok/YouTube/NYT on the Vercel preview (datacenter IPs)
 
-## Security audit 2026-11
+## Audit 2026-11
 ### S1: Dependency security updates
 Branch `fix/s1-dependency-security`.
 - [x] `next` and `eslint-config-next` 16.1.6 → 16.4.6; `npm audit fix` (no `--force`) for transitive packages
 - [x] Two new `react-hooks` lint errors fixed at the cause: `HouseholdSettings` merges edits with functional `setState` instead of a ref written during render; `GroceryListView` resets the completion prompt in `changeWeek`, not in an effect. Tests added for both
 - [x] `npm audit` reports 0 advisories; tests (510), lint, types and build clean
-- [ ] USER: check the Vercel preview (sign in, Plan, Grocery, a recipe, one URL import), then merge
+- [x] Merged 2026-12-29 (PR #44); checked signed in on the live site
+
+### Batch 1: Safety net
+Branch `chore/ci-safety-net`.
+- [x] Docs match the app (phases, commands, env vars, setup)
+- [x] CI on every PR and on `main`: lint, types, tests, build; separate vulnerability check
+- [x] Node 24 pinned (`.nvmrc`, `engines`), matching Vercel
+- [x] Claude model ids in one file, with a test that keeps it that way
+- [x] Lint ignores `.claude/`; stray `Untitled` file removed
+- [ ] USER: after merge, make the `ci` check required on `main`
+
+### Later batches
+- [ ] Batch 2: backups, schema baseline, health check
+- [ ] Batch 3: nutrition correctness
+- [ ] Batch 4: regenerate the grocery list without losing changes
+- [ ] Batches 5 to 10: shopping mode, week handling, imports, performance, nutrition depth, cook mode

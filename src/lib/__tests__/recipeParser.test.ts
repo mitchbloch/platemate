@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSource } from "../import";
+import { RECIPE_MODEL } from "../models";
 
 const state = vi.hoisted(() => ({
   response: null as unknown,
@@ -127,7 +128,7 @@ describe("parseRecipe", () => {
   it("calls Sonnet 5.5 at low effort with structured output, no thinking override and no prefill", async () => {
     await parseRecipe(source(), budget());
     const req = state.lastRequest!;
-    expect(req.model).toBe("claude-sonnet-5-5");
+    expect(req.model).toBe(RECIPE_MODEL);
     const config = req.output_config as { effort: string; format: { type: string } };
     expect(config.effort).toBe("low");
     expect(config.format.type).toBe("json_schema");

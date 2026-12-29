@@ -13,7 +13,7 @@ Platemate automates this workflow: curated recipe DB → AI-powered recipe impor
 4. **Shop** — Auto-generated grocery list grouped by store (TJ's default), checkable, shared
 
 ## Users
-Two accounts (the couple). Shared data — no multi-tenancy needed.
+A handful of households the owner knows. Anyone can sign up, then create a household or join one with an invite code. Members of a household share its recipes, plans and grocery lists; households can't see each other's data.
 
 ## Health Requirements
 - Per-serving nutrition estimates on every recipe (AI-powered, ~15% accuracy is fine)
@@ -22,7 +22,6 @@ Two accounts (the couple). Shared data — no multi-tenancy needed.
 - Flag weeks where planned meals exceed recommended limits
 
 ## Non-Goals (Phase 1-3)
-- Recipe creation from scratch (import-only for now)
 - PWA / offline support (Phase 5)
 
 ## Phase 4: Grocery List — Design Decisions
@@ -38,6 +37,8 @@ Two accounts (the couple). Shared data — no multi-tenancy needed.
 - **Pantry staples**: Persistent auto-exclude list for items always at home (salt, olive oil). Auto-dismissed on generation, restorable per-week when you run out. Separate from per-week dismiss which resets on regeneration.
 
 ## Phase 5: USDA Nutrition — Design Decisions
+**Not built. Superseded by the 2026-11 audit plan.**
+
 - **Source of truth**: USDA FoodData Central per-ingredient nutrition replaces Claude as the primary source. Claude continues to handle recipe extraction.
 - **Matching strategy**: Claude (Haiku) maps each recipe ingredient to a curated canonical list of ~500–1000 ingredients pinned to specific USDA fdcIds. Avoids text-search ambiguity (cooked vs raw, fresh vs canned, "butter" vs "peanut butter") and encodes platemate defaults (e.g., "rice" → long-grain white, raw).
 - **Hybrid fallback**: Per-ingredient. USDA where the canonical list matches; Claude (Sonnet) estimates only the contribution of ingredients that don't match. Preserves USDA accuracy for the matched portion.
@@ -50,6 +51,8 @@ Two accounts (the couple). Shared data — no multi-tenancy needed.
 - **Cost posture**: API cost increase is small (pennies/month at two-user scale). Prompt caching on the canonical list and Haiku for matching keep per-import cost in check; embedding pre-filter is a future optimization.
 
 ## Phase 5B: Smart Grocery Merge — Design Decisions
+**Not built. Superseded by the 2026-11 audit plan.**
+
 - **Foundation**: Builds on Phase 5's `canonical_ingredients` table by adding `shopping_group` and `shopping_category` fields. Two canonical entries with the same `shopping_group` merge for grocery purposes (e.g., "rice, white, raw" and "rice, white, cooked" share `shopping_group="rice (white)"` even though their nutrition entries are distinct).
 - **Two identities**: Nutrition identity (per fdcId, fine-grained) and shopping identity (per shopping_group, coarse-grained) live in the same table but serve different purposes. Honest separation: cooked vs raw matters for nutrition, doesn't for shopping.
 - **Pipeline**: Existing rule-based merger (`ingredientMerge.ts`, 57 tests) stays as Pass 1, unchanged. Pass 2 reconciles against the canonical list. Pass 3 is a single Haiku call for residuals (items rules and canonical lookup didn't cover) plus category cleanup for items currently in "Other".

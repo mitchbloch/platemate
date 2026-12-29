@@ -13,13 +13,13 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
+import { BACKFILL_MODEL } from "../src/lib/models";
 import { SHOPPING_NAME_RULES, normalizeShoppingName } from "../src/lib/shoppingName";
 import type { Ingredient } from "../src/lib/types";
 import { loadEnvFile } from "./loadEnv";
 
 // ── Config ──
 
-const MODEL = "claude-haiku-5-5";
 const BATCH_SIZE = 20;
 
 loadEnvFile(".env.local");
@@ -89,7 +89,7 @@ async function assignShoppingNames(batch: RecipeRow[]): Promise<Map<string, stri
     .join("\n\n");
 
   const message = await anthropic.messages.create({
-    model: MODEL,
+    model: BACKFILL_MODEL,
     max_tokens: 8000,
     system: SYSTEM_PROMPT,
     // Haiku 5.5 thinks by default (effort defaults to medium); this is a

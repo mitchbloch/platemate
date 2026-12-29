@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { listRecipes } from "@/lib/recipes";
 import { getHousehold } from "@/lib/household";
 import { getActiveHouseholdId } from "@/lib/supabase/auth";
+import { RECIPE_MODEL } from "@/lib/models";
 import {
   GenerationConflictError,
   appendTurn,
@@ -13,7 +14,6 @@ import {
 } from "@/lib/recipeGenerations";
 import {
   GENERATION_EFFORT,
-  GENERATION_MODEL,
   GENERATION_RESPONSE_SCHEMA,
   MAX_TURNS,
   MAX_TURNS_PER_DAY,
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     if (!household) return NextResponse.json({ error: "Household not found" }, { status: 404 });
 
     const response = await getAnthropic().messages.create({
-      model: GENERATION_MODEL,
+      model: RECIPE_MODEL,
       max_tokens: 16000,
       system: buildSystemBlocks(household, recipes),
       messages: [

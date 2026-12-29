@@ -34,6 +34,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 
 ## Key Files
 - `src/lib/types.ts` — All domain types, nutrition thresholds
+- `src/lib/models.ts` — The Claude model ids, in one place (a test fails if one is written anywhere else)
 - `src/lib/recipeParser.ts` — `ImportSource` (sections + images) → one Claude call → validated ParsedRecipe; single system prompt for every input
 - `src/lib/import/` — Source extraction (Phase 9): `platforms.ts` (client-safe source detection, tracking strip, URL/credit helpers), `failure.ts` (`ImportFailure`, `importErrorResult` for both routes, `[import]` log line — no imports, because the parser is reachable from client bundles), `fetchPage.ts` (SSRF-checked fetch per redirect hop, deadline, block detection; Node-only), `text.ts`, `jsonLd.ts` (Recipe + Pinterest SocialMediaPosting), `tiktok.ts`, `youtube.ts`, `index.ts` (`extractImportSource`, time budgets)
 - `src/lib/imageInput.ts` — Server-side base64 image validation + limits shared by generation photos and import screenshots
@@ -75,15 +76,27 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 2. **Recipe Management** — Import, parse, CRUD, library UI ✅
 3. **Meal Planning** — Weekly planner, smart suggestions, nutrition summary, history tracking ✅
 4. **Grocery List** — Dedup, store tagging, real-time shared list, Edit/Shop modes, pantry staples ✅
-5. **Polish & Growth** — iOS/mobile, multi-household support, sign-up + onboarding, PWA, ratings
+5. **Polish & Growth** — multi-household support, sign-up + onboarding ✅. Ratings open. The USDA nutrition and smart-merge (5B) designs were not built; superseded, see `PRD.md`
+6. **Security & Reliability Audit** (2026-07) ✅
+7. **Import & Grocery Merge Reliability** (2026-07) ✅
 8. **Mobile QoL + Share/Search/Staples/Generation** — see `tasks/phase8_qol_and_features.md` ✅
+9. **Recipe Import Pipeline + Screenshot Import** — see `tasks/phase9_recipe_import.md` ✅
+10. **Audit 2026-11** — in progress, see `tasks/todo.md`
 
 ## Commands
 ```bash
-npm run dev    # Start dev server
-npm run build  # Production build
-npm run lint   # ESLint
+npm run dev         # Start dev server
+npm test            # Unit + component tests (Vitest)
+npm run lint        # ESLint
+npx tsc --noEmit    # Type check
+npm run build       # Production build
+
+npm run eval:import            # Live import check, one link per source (-- --parse adds Claude, a few cents)
+npm run eval:generate          # Live 3-turn eval of recipe generation (a few cents)
+npm run backfill:shopping-names  # One-time data backfill (-- --dry-run first)
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, types, tests and build on every PR and on `main`, plus a separate `audit` job for known vulnerabilities. Node 24, matching Vercel (`.nvmrc`).
 
 ## Deployment
 - **Vercel**: https://platemate-psi.vercel.app
@@ -96,5 +109,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://qsqehytthikcmiudbubs.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<set in .env.local + Vercel>
 ANTHROPIC_API_KEY=<set in .env.local + Vercel>
 BRAVE_SEARCH_API_KEY=<optional, set in .env.local + Vercel>
+
+# Scripts only, never in Vercel
+SUPABASE_SERVICE_ROLE_KEY=<backfill script only, in .env.backfill.local>
+EVAL_MODEL, EVAL_EFFORT=<optional overrides for eval:generate>
 ```
+Vercel previews have no env vars, so signed-in pages can't be tested there.
 Supabase project ID: `qsqehytthikcmiudbubs`
