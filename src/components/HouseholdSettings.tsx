@@ -36,6 +36,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { openFresh } from "@/lib/navigation";
 import NumberField from "./NumberField";
 
 // ── Constants ──
@@ -290,6 +291,24 @@ export default function HouseholdSettings({
     }
   }
 
+  async function leaveHousehold() {
+    const others = members.filter((m) => m.userId !== currentUserId);
+    if (isAdmin && others.length > 0 && !others.some((m) => m.role === "admin")) {
+      return alert("You're the only admin. Promote someone else first, then you can leave.");
+    }
+    const question = others.length === 0
+      ? `You're the only person in ${household.name}. If you leave, nobody can open its recipes, plans and grocery lists again. Leave anyway?`
+      : `Leave ${household.name}? You won't see its recipes, plans and grocery lists anymore. To come back, you'll need its new invite code.`;
+    if (!confirm(question)) return;
+    try {
+      const res = await fetch(`/api/households/${household.id}/members/${currentUserId}`, { method: "DELETE" });
+      if (!res.ok) return alert(await errorMessage(res, "Couldn't leave the household"));
+      openFresh("/");
+    } catch {
+      alert("Couldn't leave the household");
+    }
+  }
+
   // ── Invite Code ──
 
   async function newInviteCode() {
@@ -528,6 +547,11 @@ export default function HouseholdSettings({
               </li>
             ))}
           </ul>
+        )}
+        {currentMember && (
+          <button onClick={leaveHousehold} className="mt-4 min-h-11 text-sm font-medium text-danger">
+            Leave household
+          </button>
         )}
       </section>
 

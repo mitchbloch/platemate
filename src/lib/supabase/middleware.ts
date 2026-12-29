@@ -1,6 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+/** Set for a day once someone has a household, to skip looking it up. */
+export const HAS_HOUSEHOLD_COOKIE = "platemate-has-household";
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -44,7 +47,7 @@ export async function updateSession(request: NextRequest) {
   // one goes through an authenticated API route. The health check has its
   // own key.
   const isPublicRoute =
-    pathname === "/login" || pathname === "/signup" || pathname.startsWith("/auth/") || pathname.startsWith("/r/") || pathname === "/api/health";
+    pathname === "/login" || pathname === "/signup" || pathname === "/reset-password" || pathname.startsWith("/auth/") || pathname.startsWith("/r/") || pathname === "/api/health";
   const currentPath = request.nextUrl.pathname + request.nextUrl.search;
 
   if (!user && !isPublicRoute) {
@@ -59,14 +62,15 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && pathname === "/login") {
+  // ?forgot=1 asks for a password link, which works signed in too
+  if (user && pathname === "/login" && request.nextUrl.searchParams.get("forgot") !== "1") {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);
   }
 
   if (user && !isPublicRoute && !pathname.startsWith("/api/")) {
-    const hasHousehold = request.cookies.get("platemate-has-household")?.value === "1";
+    const hasHousehold = request.cookies.get(HAS_HOUSEHOLD_COOKIE)?.value === "1";
 
     if (!hasHousehold) {
       const { data: profile } = await supabase
@@ -84,7 +88,7 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url);
       }
 
-      supabaseResponse.cookies.set("platemate-has-household", "1", {
+      supabaseResponse.cookies.set(HAS_HOUSEHOLD_COOKIE, "1", {
         path: "/",
         maxAge: 60 * 60 * 24,
         httpOnly: true,

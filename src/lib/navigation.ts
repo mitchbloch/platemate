@@ -16,6 +16,11 @@ export function safeInternalPath(value: unknown): string | null {
   return url.pathname + url.search + url.hash;
 }
 
+/** Open a page with nothing kept in memory, for when the household changed. */
+export function openFresh(path: string): void {
+  window.location.assign(path);
+}
+
 /** Where a recipe page's back link goes and what it says. */
 export function backLinkFor(from: unknown): { href: string; label: string } {
   const href = safeInternalPath(from);

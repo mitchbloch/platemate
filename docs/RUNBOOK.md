@@ -21,8 +21,24 @@ The files in `supabase/migrations/` are history and don't all replay on an empty
 These live outside `schema.sql`, so a new Supabase project also needs:
 - Migrations `013` (live updates for `grocery_list_items`) and `019` (phone-to-phone check-offs).
 - Auth: "Confirm email" on, the Site URL set to the live site, and only its callback on the redirect list.
+- Auth: the email setup below, and a minimum password length of 8.
 - Auth: an asymmetric JWT signing key. The middleware checks sessions with `getClaims()`, which verifies them locally with that key.
 - The new project's URL and anon key in Vercel.
+
+## Account emails
+Supabase's built-in email service only sends to members of the project's Supabase team, two an hour. Password resets for anyone else need a custom SMTP server (Authentication → Emails → SMTP Settings).
+
+The app needs its own link in the "Reset password" template (Authentication → Emails → Templates), because the default one only works in the browser that asked for it:
+
+```html
+<h2>Set a new password</h2>
+<p><a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}">Set a new password for Platemate</a></p>
+<p>If you didn't ask for this, you can ignore this email.</p>
+```
+
+The Site URL (Authentication → URL Configuration) must be the live site, without a slash at the end.
+
+If someone says no email came, look in Supabase's Auth logs: the app shows the same message whether or not it was sent.
 
 ## Health check
 `GET /api/health` with the `x-health-key` header returns `{ ok, supabase, anthropic }`, with status 200 when both work and 503 when either fails. The backups repo calls it once a day, and GitHub emails the owner when it fails.

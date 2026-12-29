@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, Suspense, useEffect } from "react";
 import Link from "next/link";
 import { safeInternalPath } from "@/lib/navigation";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { setTourDone } from "@/lib/tourDone";
 
 type Step = "account" | "household" | "preferences";
@@ -329,7 +330,7 @@ function SignupForm() {
               </div>
               <div>
                 <label htmlFor="password" className="mb-1 block text-sm font-medium text-text-secondary">
-                  Password
+                  Password (at least {MIN_PASSWORD_LENGTH} characters)
                 </label>
                 <input
                   id="password"
@@ -337,7 +338,8 @@ function SignupForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
                 />
               </div>

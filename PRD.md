@@ -13,7 +13,7 @@ Platemate automates this workflow: curated recipe DB → AI-powered recipe impor
 4. **Shop** — Auto-generated grocery list grouped by store (TJ's default), checkable, shared
 
 ## Users
-A handful of households the owner knows. Anyone can sign up, then create a household or join one with an invite code. Members of a household share its recipes, plans and grocery lists; households can't see each other's data.
+A handful of households the owner knows. Anyone can sign up, then create a household or join one with an invite code. Members of a household share its recipes, plans and grocery lists; households can't see each other's data. Anyone can leave a household from Settings, except its only admin while others remain. Someone in more than one can switch between them there.
 
 ## Health Requirements
 This is decision support, not medical advice. Every number is an estimate.

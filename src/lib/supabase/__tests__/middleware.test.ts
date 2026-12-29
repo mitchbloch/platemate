@@ -63,7 +63,7 @@ describe("updateSession (middleware)", () => {
   });
 
   it("leaves public routes alone when signed out", async () => {
-    for (const path of ["/login", "/signup", "/auth/callback", "/r/abc123"]) {
+    for (const path of ["/login", "/signup", "/reset-password", "/auth/callback", "/r/abc123"]) {
       const res = await updateSession(request(path));
       expect(res.headers.get("location")).toBeNull();
     }
@@ -79,6 +79,14 @@ describe("updateSession (middleware)", () => {
     state.claims = { sub: "u1" };
     const res = await updateSession(request("/login"));
     expect(new URL(res.headers.get("location")!).pathname).toBe("/");
+  });
+
+  it("lets someone signed in set a new password too", async () => {
+    state.claims = { sub: "u1" };
+    state.profile = { active_household_id: null };
+    for (const path of ["/reset-password", "/login?forgot=1"]) {
+      expect((await updateSession(request(path))).headers.get("location")).toBeNull();
+    }
   });
 
   it("redirects a signed-in user with no household to household setup", async () => {
