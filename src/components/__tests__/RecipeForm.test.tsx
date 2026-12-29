@@ -131,10 +131,37 @@ describe("RecipeForm — URL import", () => {
   });
 
   it("shows unexpected server errors without switching modes", async () => {
-    responses["/api/recipes/parse"] = () => json({ error: "Claude declined to process this content" }, 500);
+    responses["/api/recipes/parse"] = () => json({ error: "Couldn't read the recipe right now — try again in a minute" }, 500);
     await importUrl("https://example.com/r");
-    expect(await screen.findByRole("status")).toHaveTextContent("Claude declined to process this content");
+    expect(await screen.findByRole("status")).toHaveTextContent("Couldn't read the recipe right now");
     expect(screen.getByLabelText("Recipe URL")).toBeInTheDocument();
+  });
+
+  it.each(["/api/recipes/parse", "/api/recipes"])("copes with an answer from %s that isn't JSON", async (path) => {
+    responses["/api/recipes/parse"] = () => json(parsed);
+    responses[path] = () => new Response("<html>An error occurred</html>", { status: 504 });
+    const user = await importUrl("https://example.com/r");
+    if (path === "/api/recipes") await user.click(await screen.findByRole("button", { name: "Save Recipe" }));
+    expect(await screen.findByText("Something went wrong (504)")).toBeInTheDocument();
+    // After a failed save, the recipe and its edits are still there
+    if (path === "/api/recipes") expect(screen.getByDisplayValue("Sheetpan Chicken Kebabs")).toBeInTheDocument();
+  });
+
+  it("lists what to check on review, and doesn't save it", async () => {
+    responses["/api/recipes/parse"] = () => json({ ...parsed, importWarnings: ["Not imported from the page: “1 tsp salt”.", "No steps were found."] });
+    responses["/api/recipes"] = () => json({ id: "r1" });
+    const user = await importUrl("https://example.com/r");
+    expect(await screen.findByRole("note", { name: "Check before saving" })).toHaveTextContent("Not imported from the page: “1 tsp salt”.No steps were found.");
+    await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(calls[1].body).not.toHaveProperty("importWarnings");
+  });
+
+  it("shows no note when there is nothing to check", async () => {
+    responses["/api/recipes/parse"] = () => json({ ...parsed, importWarnings: [] });
+    await importUrl("https://example.com/r");
+    await screen.findByDisplayValue("Sheetpan Chicken Kebabs");
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 
@@ -194,7 +221,9 @@ describe("RecipeForm — screenshots", () => {
     const user = await openPasteText();
     await user.upload(screen.getByLabelText(/Add screenshots/), [png("teaser.png")]);
     await user.click(screen.getByRole("button", { name: "Import Recipe" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Couldn't find a full recipe there");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Couldn't find a full recipe there (it may be behind a paywall). Check the text and screenshots below, or import a smaller part.",
+    );
     expect(screen.getByAltText("Attached screenshot 1")).toBeInTheDocument();
   });
 });

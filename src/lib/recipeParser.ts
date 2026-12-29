@@ -16,6 +16,7 @@ import { RECIPE_MODEL } from "./models";
 import { SHOPPING_NAME_RULES, normalizeShoppingName } from "./shoppingName";
 import type { Deadline } from "./import/fetchPage";
 import { ImportFailure } from "./import/failure";
+import { contentLength } from "./import/text";
 import type { ImportSource } from "./import";
 
 // Lazy so importing this module (e.g. in tests) doesn't require an API key
@@ -80,11 +81,32 @@ export const RECIPE_JSON_SCHEMA = {
   },
 } as const;
 
+/** What only an import returns: whether the servings were in the source and,
+ *  for structured data, which ingredient line each ingredient came from
+ *  instead of a copy of it. Copying made long recipes run out of time.
+ *  Answers follow the order of the properties, so ingredients stay ahead of
+ *  the nutrition that is estimated from them. */
+function importSchema(numberedLines: boolean) {
+  const { properties, required } = RECIPE_JSON_SCHEMA;
+  const { items } = properties.ingredients;
+  const { raw, ...fields } = items.properties;
+  const item = numberedLines ? { sourceIndex: { type: "integer" }, ...fields } : { ...fields, raw };
+  return {
+    ...RECIPE_JSON_SCHEMA,
+    required: [...required, "servingsStated"],
+    properties: {
+      ...properties, // replacing a key keeps its place
+      ingredients: { type: "array", items: { ...items, required: Object.keys(item), properties: item } },
+      servingsStated: { type: "boolean" },
+    },
+  };
+}
+
 const COMPLETENESS_RULES = `Extract the recipe in full, because a dropped ingredient becomes a missing item on the grocery list:
 - Every ingredient in the source, in order, as separate lines (no merging or deduplicating), including garnishes, "for serving" items, and sauce/marinade sub-lists.
 - Every instruction step, in order, one per source step, including finishing and serving steps.
 - If the source repeats an ingredient in two components (e.g. sauce and marinade), list it twice with its component noted in "preparation".
-- "raw" must be the ingredient line exactly as written in the source.
+- Where the format asks for "raw", it must be the ingredient line exactly as written in the source. Where it asks for "sourceIndex", it is the "index" of the recipeIngredient line the ingredient came from; when one line holds several items, repeat its index.
 
 ${SHOPPING_NAME_RULES}`;
 
@@ -106,14 +128,14 @@ For imageUrl: return null (the image is taken from the page separately).`;
 const SYSTEM_PROMPT = `You are a recipe extraction and nutrition estimation assistant. You receive content about one recipe as labeled sections, possibly with screenshots or photos. Extract the recipe and estimate per-serving nutrition.
 
 Sections you may receive:
-- STRUCTURED DATA: schema.org Recipe JSON published by the recipe page. It is the most reliable source: use its ingredient lines ("raw" = each recipeIngredient line verbatim) and its instructions (a {"section", "steps"} item is a named group — keep the group name in each step, e.g. "Sauce: Whisk..."). recipeYield may be free text; durations are ISO 8601 (PT1H15M = 75 minutes). When it includes nutrition, use those per-serving values and estimate only the fields it lacks.
+- STRUCTURED DATA: schema.org Recipe JSON published by the recipe page. It is the most reliable source: use its numbered ingredient lines (recipeIngredient) and its instructions (a {"section", "steps"} item is a named group — keep the group name in each step, e.g. "Sauce: Whisk..."). recipeYield may be free text; durations are ISO 8601 (PT1H15M = 75 minutes). When it includes nutrition, use those per-serving values and estimate only the fields it lacks.
 - PAGE TEXT: the visible text of a web page.
 - CAPTION: the creator's caption or video description.
 - TRANSCRIPT: an auto-generated transcript of the spoken audio. It may contain recognition errors. Use it to fill in quantities and steps the caption leaves out; when they conflict, the caption wins.
 - USER TEXT: text the user pasted (notes, a caption, a message).
 - Images: screenshots or photos (a caption, comments, a recipe card, a cookbook page). Read all of the recipe text in them and ignore app interface elements. Several images may be consecutive parts of one recipe.
 
-The content may be informal or incomplete. When it describes a recipe, infer reasonable missing details (servings, timing, quantities for a typical recipe). When it does not contain a recipe — for example "recipe in bio", a teaser for a paywalled post, or an unrelated page — do not invent one: return empty "ingredients" and "instructions" arrays.
+The content may be informal or incomplete. Do not invent ingredients or steps that are not in the source, and leave a quantity null when it is not given. When there are ingredients but no steps, return an empty "instructions" array. "servingsStated" is whether the source says how many it serves or makes; when it does not, set "servings" to a sensible number for the amounts. When it does not contain a recipe — for example "recipe in bio", a teaser for a paywalled post, or an unrelated page — do not invent one: return empty "ingredients" and "instructions" arrays.
 
 ${COMPLETENESS_RULES}
 
@@ -132,7 +154,7 @@ export function coerceNutrition(data: unknown): NutritionInfo {
 
 /** Validate the shape of parsed JSON matches ParsedRecipe.
  *  Claude's output is untrusted: enums, numbers, and nested shapes are all
- *  coerced to safe values rather than cast blindly. */
+ *  coerced to safe values rather than cast blindly. Steps may be missing. */
 export function validateParsedRecipe(data: unknown): ParsedRecipe {
   if (!data || typeof data !== "object") {
     throw new Error("Recipe response is not an object");
@@ -144,9 +166,6 @@ export function validateParsedRecipe(data: unknown): ParsedRecipe {
   }
   if (!Array.isArray(d.ingredients) || d.ingredients.length === 0) {
     throw new Error("Missing ingredients");
-  }
-  if (!Array.isArray(d.instructions) || d.instructions.length === 0) {
-    throw new Error("Missing instructions");
   }
 
   const nutrition = coerceNutrition(d.nutrition);
@@ -176,7 +195,7 @@ export function validateParsedRecipe(data: unknown): ParsedRecipe {
       ? Math.round(d.totalTimeMinutes)
       : null,
     ingredients,
-    instructions: (d.instructions as unknown[]).map(String),
+    instructions: Array.isArray(d.instructions) ? d.instructions.map(String) : [],
     nutrition,
     dietaryFlags: withNutrientFlags(
       Array.isArray(d.dietaryFlags)
@@ -193,8 +212,6 @@ export function validateParsedRecipe(data: unknown): ParsedRecipe {
 
 // Leave room to serialize the response before the function's maxDuration
 const RESPONSE_MARGIN_MS = 3_000;
-const TOO_SLOW_MESSAGE = "Importing took too long — try again";
-const UNAVAILABLE_MESSAGE = "Couldn't read the recipe right now — try again in a minute";
 
 /** The user message: images first (the vision guidance in Anthropic's docs),
  *  then each labeled section. */
@@ -212,7 +229,7 @@ export function buildRecipeRequestContent(source: ImportSource): Anthropic.Messa
 }
 
 /** One Claude call that must answer with JSON matching `schema`. Shared by
- *  recipe extraction and nutrition estimates; its errors are safe to show. */
+ *  recipe extraction and nutrition estimates. */
 export async function requestJson(
   { system, content, schema, maxTokens }: {
     system: string;
@@ -223,7 +240,7 @@ export async function requestJson(
   deadline: Deadline,
 ): Promise<unknown> {
   const timeout = deadline.remainingMs() - RESPONSE_MARGIN_MS;
-  if (timeout <= 0) throw new Error(TOO_SLOW_MESSAGE);
+  if (timeout <= 0) throw new ImportFailure("timeout", "no time left for the model call");
 
   let message: Anthropic.Message;
   try {
@@ -245,20 +262,17 @@ export async function requestJson(
       { timeout, signal: deadline.signal, maxRetries: 0 },
     );
   } catch (err) {
-    // A slow model response shouldn't surface as "Request timed out."
     if (err instanceof APIConnectionTimeoutError || err instanceof APIUserAbortError) {
-      throw new Error(TOO_SLOW_MESSAGE);
+      throw new ImportFailure("timeout", "model call");
     }
-    // Anything else from the call (missing key, outage, rate limit) is ours
-    // to fix, not the user's to read; the original rides along for the logs
-    throw new Error(UNAVAILABLE_MESSAGE, { cause: err });
+    throw err; // missing key, outage, rate limit: ours to fix
   }
 
   if (message.stop_reason === "refusal") {
-    throw new Error("Claude declined to process this content");
+    throw new ImportFailure("refused", "model refusal");
   }
   if (message.stop_reason === "max_tokens") {
-    throw new Error("Recipe is too long to extract — try trimming the pasted text");
+    throw new ImportFailure("too_long", "model output limit");
   }
 
   const answer = message.content.find((block) => block.type === "text");
@@ -269,39 +283,64 @@ export async function requestJson(
   return JSON.parse(answer.text);
 }
 
-/** One Claude call: extracted source → validated ParsedRecipe. Throws
+export type ImportedRecipe = ParsedRecipe & {
+  /** What the user should check before saving */
+  importWarnings: string[];
+};
+
+const SHORT_SOURCE_LENGTH = 300;
+const MAX_LINES_SHOWN = 3;
+
+function warningsFor(source: ImportSource, data: { servingsStated?: unknown }, recipe: ParsedRecipe, missingLines: string[]): string[] {
+  const warnings = source.note ? [source.note] : [];
+  const fromUser = source.images.length > 0 || source.sections.some((s) => s.label === "USER TEXT");
+  if (!fromUser && !source.ingredientLines && contentLength(source.sections.map((s) => s.text).join("\n")) < SHORT_SOURCE_LENGTH) {
+    warnings.push("The source was very short, so ingredients or steps may be missing.");
+  }
+  if (missingLines.length > 0) {
+    const shown = missingLines.slice(0, MAX_LINES_SHOWN).map((line) => `“${line}”`).join(", ");
+    const more = missingLines.length - MAX_LINES_SHOWN;
+    warnings.push(`Not imported from the page: ${shown}${more > 0 ? ` and ${more} more` : ""}.`);
+  }
+  if (recipe.instructions.length === 0) warnings.push("No steps were found. Add at least one to save the recipe.");
+  if (data.servingsStated === false) warnings.push(`The source doesn't say how many it serves. We assumed ${recipe.servings}.`);
+  return warnings;
+}
+
+/** One Claude call: extracted source → validated recipe. Throws
  *  ImportFailure("no_recipe") when the content holds no recipe. */
-export async function parseRecipe(source: ImportSource, deadline: Deadline): Promise<ParsedRecipe> {
-  const data = await requestJson(
+export async function parseRecipe(source: ImportSource, deadline: Deadline): Promise<ImportedRecipe> {
+  const lines = source.ingredientLines;
+  const data = (await requestJson(
     {
       system: SYSTEM_PROMPT,
       content: buildRecipeRequestContent(source),
-      schema: RECIPE_JSON_SCHEMA,
+      schema: importSchema(lines !== undefined),
       maxTokens: 16000,
     },
     deadline,
-  );
-  const ingredients = (data as { ingredients?: unknown })?.ingredients;
-  if (Array.isArray(ingredients) && ingredients.length === 0) {
+  )) as { ingredients?: unknown; servingsStated?: unknown } | null;
+  const items = Array.isArray(data?.ingredients) ? (data.ingredients as { sourceIndex?: unknown }[]) : null;
+  if (!data || items?.length === 0) {
     throw new ImportFailure("no_recipe", "model found no recipe in the content");
   }
-  const recipe = validateParsedRecipe(data);
+  const recipe = validateParsedRecipe(
+    lines ? { ...data, ingredients: items?.map((item) => ({ ...item, raw: lines[item.sourceIndex as number] })) } : data,
+  );
 
-  // Usually legitimate (a combined "cilantro, avocado, ... for serving" line
-  // split into shoppable items) but a drop means lost ingredients — log both
-  if (source.expectedIngredientCount !== undefined && recipe.ingredients.length !== source.expectedIngredientCount) {
-    console.warn("[import] ingredient count mismatch", {
-      sourceUrl: source.sourceUrl,
-      structured: source.expectedIngredientCount,
-      parsed: recipe.ingredients.length,
-    });
+  // Headings ("For the sauce:") aren't ingredients
+  const used = new Set(items?.map((item) => item.sourceIndex));
+  const missingLines = (lines ?? []).filter((line, i) => !used.has(i) && !line.endsWith(":"));
+  if (missingLines.length > 0) {
+    console.warn("[import] ingredient lines left out", { sourceUrl: source.sourceUrl, missing: missingLines.length, of: lines?.length });
   }
 
-  // Deterministic facts from extraction beat the model's guesses
   return {
     ...recipe,
+    // Deterministic facts from extraction beat the model's guesses
     sourceName: source.sourceName ?? recipe.sourceName,
     imageUrl: source.imageUrl,
+    importWarnings: warningsFor(source, data, recipe, missingLines),
   };
 }
 
@@ -310,7 +349,7 @@ export async function parseRecipe(source: ImportSource, deadline: Deadline): Pro
 export async function parseRecipeFromUserInput(
   input: { text: string; images: string[]; sourceUrl: string | null },
   deadline: Deadline,
-): Promise<ParsedRecipe> {
+): Promise<ImportedRecipe> {
   return parseRecipe({
     sections: input.text ? [{ label: "USER TEXT", text: input.text }] : [],
     images: input.images,

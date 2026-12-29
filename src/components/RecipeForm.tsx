@@ -3,9 +3,11 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/apiFetch";
 import { sameRecipeName } from "@/lib/recipeSearch";
 import { nutritionEdits } from "@/lib/nutrition";
 import { withNutrientFlags } from "@/lib/nutritionChecks";
+import type { ImportedRecipe } from "@/lib/recipeParser";
 import type { ParsedRecipe, SavedRecipeRef } from "@/lib/types";
 import { DIETARY_FLAG_LABELS } from "@/lib/types";
 import { isVideoSource } from "@/lib/import/platforms";
@@ -19,12 +21,16 @@ import RecipeEditor, { toEditableRecipe, fromEditableRecipe, type EditableRecipe
 type InputMode = "url" | "text";
 
 const FALLBACK_HINT = "Paste the recipe text or add screenshots below instead.";
+const PASTED_HINT = "Check the text and screenshots below, or import a smaller part.";
+/** The server answers within 60 s, or its host ends the request */
+const IMPORT_TIMEOUT_MS = 65_000;
+const SAVE_TIMEOUT_MS = 20_000;
 
 type FormState =
   | { step: "input" }
   | { step: "parsing" }
   | { step: "duplicate"; recipe: SavedRecipeRef }
-  | { step: "review"; parsed: ParsedRecipe; sameName: SavedRecipeRef | null }
+  | { step: "review"; parsed: ParsedRecipe; sameName: SavedRecipeRef | null; warnings: string[] }
   | { step: "saving" }
   // "warning": something the user can do next (paste, add screenshots);
   // "error": something went wrong on our side
@@ -85,96 +91,57 @@ export default function RecipeForm() {
 
     setFormState({ step: "parsing" });
 
-    try {
-      let res: Response;
+    const { data, error, reply } = await apiFetch<
+      ParsedRecipe & Partial<ImportedRecipe> & { sourceUrl?: string | null; sameName?: SavedRecipeRef | null }
+    >(inputMode === "text" ? "/api/recipes/parse-text" : "/api/recipes/parse", {
+      method: "POST",
+      body: {
+        ...(inputMode === "text"
+          ? { text: recipeText.trim(), images: screenshots.photos.map((p) => p.base64), sourceUrl: url.trim() || undefined }
+          : { url: url.trim() }),
+        allowDuplicate: allowDuplicate || undefined,
+      },
+      timeoutMs: IMPORT_TIMEOUT_MS,
+    });
 
-      if (inputMode === "text") {
-        res = await fetch("/api/recipes/parse-text", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: recipeText.trim(),
-            images: screenshots.photos.map((p) => p.base64),
-            sourceUrl: url.trim() || undefined,
-            allowDuplicate: allowDuplicate || undefined,
-          }),
-        });
-      } else {
-        res = await fetch("/api/recipes/parse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: url.trim(), allowDuplicate: allowDuplicate || undefined }),
-        });
-      }
-
-      if (!res.ok) {
-        const data = await res.json();
-        if (data.reason === "duplicate") {
-          setFormState({ step: "duplicate", recipe: data.duplicate });
-          return;
-        }
-        // Import failed for a reason the user can work around (site blocks
-        // us, private post, no recipe found): switch to Paste Text and keep
-        // the link as the recipe's source
-        if (data.canPaste) {
-          setInputMode("text");
-          if (typeof data.sourceUrl === "string") setUrl(data.sourceUrl);
-          setFormState({
-            step: "error",
-            message: `${data.error} ${FALLBACK_HINT}`,
-            tone: "warning",
-          });
-          return;
-        }
-        throw new Error(data.error || "Failed to parse recipe");
-      }
-
+    if (data) {
       // The server returns the link to save: short links resolved to the
       // canonical post, tracking params stripped
-      const { sourceUrl, sameName, ...parsed }: ParsedRecipe & {
-        sourceUrl?: string | null;
-        sameName?: SavedRecipeRef | null;
-      } = await res.json();
+      const { sourceUrl, sameName, importWarnings, ...parsed } = data;
       if (sourceUrl !== undefined) setUrl(sourceUrl ?? "");
       setEditedRecipe(toEditableRecipe(parsed));
-      setFormState({ step: "review", parsed, sameName: sameName ?? null });
-    } catch (err) {
-      setFormState({
-        step: "error",
-        message: err instanceof Error ? err.message : "Unknown error",
-        tone: "error",
-      });
+      setFormState({ step: "review", parsed, sameName: sameName ?? null, warnings: importWarnings ?? [] });
+    } else if (reply?.reason === "duplicate") {
+      setFormState({ step: "duplicate", recipe: reply.duplicate as SavedRecipeRef });
+    } else if (reply?.canPaste) {
+      // Import failed for a reason the user can work around (site blocks us,
+      // private post, no recipe found): switch to Paste Text and keep the
+      // link as the recipe's source
+      setInputMode("text");
+      if (typeof reply.sourceUrl === "string") setUrl(reply.sourceUrl);
+      setFormState({ step: "error", message: `${error} ${inputMode === "text" ? PASTED_HINT : FALLBACK_HINT}`, tone: "warning" });
+    } else {
+      setFormState({ step: "error", message: error ?? "Failed to import the recipe", tone: "error" });
     }
   }
 
   async function handleSave() {
     if (!editedRecipe || formState.step !== "review") return;
-    const { parsed, sameName } = formState;
-
+    const review = formState;
     setFormState({ step: "saving" });
 
-    try {
-      // Editable fields come from the editor; everything Claude produced
-      // that the user can't edit (flags, image, source) is kept.
-      const res = await fetch("/api/recipes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...withEdits(parsed, editedRecipe),
-          sourceUrl: url.trim() || null,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to save recipe");
-      }
-
-      const { id } = await res.json();
-      router.push(`/recipes/${id}`);
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Unknown error");
-      setFormState({ step: "review", parsed, sameName });
+    // Editable fields come from the editor; everything Claude produced
+    // that the user can't edit (flags, image, source) is kept.
+    const { data, error } = await apiFetch<{ id: string }>("/api/recipes", {
+      method: "POST",
+      body: { ...withEdits(review.parsed, editedRecipe), sourceUrl: url.trim() || null },
+      timeoutMs: SAVE_TIMEOUT_MS,
+    });
+    if (data) {
+      router.push(`/recipes/${data.id}`);
+    } else {
+      setSaveError(error);
+      setFormState(review);
     }
   }
 
@@ -362,7 +329,7 @@ export default function RecipeForm() {
 
   // ── Review step ──
   if (!editedRecipe || formState.step !== "review") return null;
-  const { parsed, sameName } = formState;
+  const { parsed, sameName, warnings } = formState;
   const reviewed = withEdits(parsed, editedRecipe);
 
   return (
@@ -370,6 +337,17 @@ export default function RecipeForm() {
       <div className="rounded-xl border border-accent-light bg-accent-light/50 p-3 text-sm text-accent">
         Review the extracted recipe below. Edit any fields before saving.
       </div>
+
+      {warnings.length > 0 && (
+        <div role="note" aria-labelledby="import-warnings" className="rounded-xl border border-gold-light bg-gold-light/50 p-3 text-sm text-text">
+          <h2 id="import-warnings" className="font-medium">Check before saving</h2>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {sameName && sameRecipeName(sameName.title, editedRecipe.title) && (
         <div role="status" className="rounded-xl border border-gold-light bg-gold-light/50 p-3 text-sm text-text">

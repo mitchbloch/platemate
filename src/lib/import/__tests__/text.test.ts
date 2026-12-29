@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanInlineText, decodeEntities, extractEmbeddedJson, extractMeta, htmlToText, vttToText } from "../text";
+import { cleanInlineText, contentLength, decodeEntities, extractEmbeddedJson, extractMeta, htmlToText, vttToText } from "../text";
 
 describe("decodeEntities", () => {
   it("decodes named, decimal and hex entities including fractions", () => {
@@ -15,15 +15,21 @@ describe("decodeEntities", () => {
   });
 });
 
+describe("contentLength", () => {
+  it("leaves out hashtags, mentions and links", () => {
+    expect(contentLength("Best soup #soup#easy @chef  https://x.com/a?b=1#c yum")).toBe("Best soup yum".length);
+  });
+});
+
 describe("htmlToText", () => {
-  it("keeps recipe text and drops scripts, styles and chrome", () => {
+  it("keeps recipe text and drops scripts, styles and navigation", () => {
     const html = `<html><head><style>.x{}</style><script>var a=1</script></head><body>
-      <header>Site Logo</header><nav>Home | Recipes</nav>
-      <h1>Lentil Soup</h1><p>Cozy &amp; cheap.</p>
+      <nav>Home | Recipes</nav><form action="/search">
+      <header><h1>Lentil Soup</h1><p>Serves 6</p></header>
       <ul><li>1 cup lentils</li><li>2&frac12; cups stock</li></ul>
       <ol><li>Simmer.</li><li>Serve<br>hot.</li></ol>
-      <!-- tracking --><footer>© 2026</footer></body></html>`;
-    expect(htmlToText(html)).toBe("Lentil Soup\n\nCozy & cheap.\n\n- 1 cup lentils\n\n- 2½ cups stock\n\n- Simmer.\n\n- Serve\nhot.");
+      </form><!-- tracking --><footer>© 2026</footer></body></html>`;
+    expect(htmlToText(html)).toBe("Lentil Soup\n\nServes 6\n\n- 1 cup lentils\n\n- 2½ cups stock\n\n- Simmer.\n\n- Serve\nhot.");
   });
 
   it("is much smaller than the HTML it came from", () => {

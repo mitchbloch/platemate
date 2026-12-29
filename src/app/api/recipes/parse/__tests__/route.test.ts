@@ -109,13 +109,13 @@ describe("POST /api/recipes/parse", () => {
     expect(state.extract).not.toHaveBeenCalled();
   });
 
-  it("returns 500 for unexpected errors", async () => {
+  it("returns 500 for unexpected errors, without their details", async () => {
     state.parse = async () => {
-      throw new Error("Claude declined to process this content");
+      throw new Error("secret detail");
     };
     const res = await post({ url: "https://example.com/r" });
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "Claude declined to process this content" });
+    expect(await res.json()).toEqual({ error: "Couldn't read the recipe right now — try again in a minute" });
   });
 
   it.each([

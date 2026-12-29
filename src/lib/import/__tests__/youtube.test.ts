@@ -9,10 +9,8 @@ import { youTubeVideoId } from "../youtube";
 import {
   YT_DESCRIPTION,
   YT_ID,
-  YT_OEMBED,
   YT_WATCH,
   htmlResponse,
-  jsonResponse,
   redirectResponse,
   stubFetch,
   youTubePage,
@@ -63,15 +61,12 @@ describe("extractImportSource — YouTube", () => {
     expect(calls).toEqual([YT_WATCH]); // one page fetch; no caption-track request
   });
 
-  it("falls back to oEmbed + og:description behind a bot check, without retrying", async () => {
+  it("doesn't import the cut-off preview behind a bot check, and doesn't retry", async () => {
     const calls = stubFetch({
       [YT_WATCH]: () => htmlResponse(youTubePage({ status: "LOGIN_REQUIRED", reason: "Sign in to confirm you're not a bot" })),
-      [YT_OEMBED]: () => jsonResponse({ title: "20-Minute Dinner", author_name: "The Mediterranean Dish" }),
     });
-    const source = await extractImportSource(YT_WATCH, createDeadline(5_000));
-    expect(source.sections[0].text).toMatch(/^20-Minute Dinner\n\nThis easy skillet mushroom chicken/);
-    expect(source.sourceName).toBe("YouTube — The Mediterranean Dish");
-    expect(calls).toEqual([YT_WATCH, YT_OEMBED]);
+    expect((await failure(extractImportSource(YT_WATCH, createDeadline(5_000)))).reason).toBe("blocked");
+    expect(calls).toEqual([YT_WATCH]);
   });
 
   it("does not read the consent wall as content", async () => {
@@ -79,18 +74,13 @@ describe("extractImportSource — YouTube", () => {
     stubFetch({
       [YT_WATCH]: () => redirectResponse(consent),
       [consent]: () => htmlResponse(`<meta property="og:description" content="Before you continue to YouTube">`),
-      [YT_OEMBED]: () => jsonResponse({ title: "20-Minute Dinner", author_name: "The Mediterranean Dish" }),
-    });
-    const source = await extractImportSource(YT_WATCH, createDeadline(5_000));
-    expect(source.sections[0].text).toBe("20-Minute Dinner");
-  });
-
-  it("reports blocked when the bot check leaves nothing to read", async () => {
-    stubFetch({
-      [YT_WATCH]: () => htmlResponse("<html></html>".replace("</html>", `<script>var ytInitialPlayerResponse = {"playabilityStatus":{"status":"LOGIN_REQUIRED"}};</script></html>`)),
-      [YT_OEMBED]: () => htmlResponse("Unauthorized", 401),
     });
     expect((await failure(extractImportSource(YT_WATCH, createDeadline(5_000)))).reason).toBe("blocked");
+  });
+
+  it("reports a page without the player data as blocked", async () => {
+    stubFetch({ [YT_WATCH]: () => htmlResponse("<html></html>") });
+    expect(await failure(extractImportSource(YT_WATCH, createDeadline(5_000)))).toMatchObject({ reason: "blocked", detail: "playability unknown" });
   });
 
   it("maps an unavailable video to not_found", async () => {

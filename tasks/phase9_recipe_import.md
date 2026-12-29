@@ -118,6 +118,37 @@ Importing a recipe the household already has used to save a second copy silently
 - Checked against the active household only. If the library can't be read, the import continues without the check.
 - Not covered: duplicates already in the library, and recipes from the generation chat, which already points out library matches.
 
+## Robustness (added 2026-12-29)
+
+This section replaces the parts above that it contradicts.
+
+**Before the model call**
+- Every source that isn't structured data needs 200 characters, not counting hashtags, mentions and links. Less is `no_recipe`, without a call: a title and hashtags used to become an invented recipe. Text and screenshots the user adds themselves have no minimum.
+- The prompt no longer asks for missing details to be inferred. Ingredients and steps that aren't in the source are left out, and an amount that isn't given is null.
+- Instagram: the search result for a cross-post must share two significant words with the search result for the reel itself, else `blocked`. Instagram itself is still never fetched.
+
+- YouTube behind its bot check or consent page is `blocked`. The preview it still offers cuts the description at about 160 characters, so oEmbed and `og:description` are no longer used. GitHub's servers get the bot check (2026-12-29); whether Vercel's do is not confirmed.
+
+**Structured data**
+- The ingredient lines are sent numbered, and the model returns each line's number (`sourceIndex`) instead of copying it. `raw` is filled in from the page. Shorter answers finish sooner, and the numbers show exactly which lines were left out.
+
+**Results**
+- `importWarnings: string[]` comes with every parsed recipe and is shown above the editor. It is not saved.
+- A recipe with ingredients but no steps is returned with a warning. Saving still needs one step.
+- `servingsStated` tells a stated serving count from an assumed one.
+
+**Failures**
+
+| Reason | Message |
+| --- | --- |
+| `timeout` | "That took too long." |
+| `too_long` | "That recipe is too long to import in one go." |
+| `refused` | "The assistant couldn't read that content." |
+
+All are 422 with `canPaste: true`. Every 500 says "Couldn't read the recipe right now — try again in a minute"; the cause is only logged. The form also handles answers that aren't JSON, such as Vercel's own error pages.
+
+**Drift check**: `.github/workflows/import-drift.yml` runs the extraction part every day and when import code changes. It makes one request per source, with no Claude calls and no secrets. `--parse --compare` also times structured recipes with and without line numbers.
+
 ## Verification
 
 1. `npm run test`, `npm run lint`, `npm run build`.

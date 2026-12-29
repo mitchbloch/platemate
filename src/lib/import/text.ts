@@ -28,13 +28,14 @@ export function decodeEntities(text: string): string {
 
 const BLOCK_TAGS = "p|div|section|article|li|ul|ol|h[1-6]|tr|table|blockquote|figure|figcaption|dd|dt|pre";
 
-/** Readable text from HTML: drops scripts, styles, navigation and
- *  chrome; block elements become line breaks, list items get bullets. */
+/** Readable text from HTML: drops scripts, styles and navigation; block
+ *  elements become line breaks, list items get bullets. `<header>` and
+ *  `<form>` stay: recipe themes keep the servings, or the whole page, there. */
 export function htmlToText(html: string): string {
   return decodeEntities(
     html
       .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<(script|style|noscript|template|svg|iframe|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<(script|style|noscript|template|svg|iframe|nav|footer|aside)\b[\s\S]*?<\/\1>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<li\b[^>]*>/gi, "\n- ")
       .replace(new RegExp(`</?(?:${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n")
@@ -45,6 +46,11 @@ export function htmlToText(html: string): string {
     .filter((line, i, lines) => line !== "" || (i > 0 && lines[i - 1] !== ""))
     .join("\n")
     .trim();
+}
+
+/** Length of a caption or page without its hashtags, mentions and links */
+export function contentLength(text: string): number {
+  return text.replace(/https?:\/\/\S+|[#@][^\s#@]+/g, " ").replace(/\s+/g, " ").trim().length;
 }
 
 /** Strip tags and collapse whitespace in a short string (JSON-LD values) */

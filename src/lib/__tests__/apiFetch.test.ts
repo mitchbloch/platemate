@@ -13,9 +13,9 @@ describe("apiFetch", () => {
 
   it("uses the server's message, or a generic one for a non-JSON body", async () => {
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "Nope" }), { status: 400 }));
-    expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 400, error: "Nope" });
+    expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 400, error: "Nope", reply: { error: "Nope" } });
     vi.stubGlobal("fetch", async () => new Response("<html>", { status: 502 }));
-    expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 502, error: "Request failed (502)" });
+    expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 502, error: "Something went wrong (502)", reply: {} });
   });
 
   it("opens household setup when the account has no household, unless already there", async () => {

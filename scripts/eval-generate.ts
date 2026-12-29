@@ -2,12 +2,14 @@
  * Live eval of the recipe-generation prompt against the real Claude API —
  * no web layer, no auth. Fake household + a 3-recipe library; three turns
  * (open request → pick an option → revise). Run: npm run eval:generate
+ * Exits 1 unless the first turn offers options and the others a plausible recipe.
  * Needs ANTHROPIC_API_KEY in .env.local. Costs a few cents.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { GENERATION_EFFORT, GENERATION_RESPONSE_SCHEMA, buildSystemBlocks, toApiMessages, userTurnContent, validateGenerationResponse } from "../src/lib/recipeGeneration";
 import { RECIPE_MODEL } from "../src/lib/models";
-import type { GenerationMessage } from "../src/lib/types";
+import { nutritionWarnings } from "../src/lib/nutritionChecks";
+import type { GenerationMessage, ParsedRecipe } from "../src/lib/types";
 import { loadEnvFile } from "./loadEnv";
 
 loadEnvFile(".env.local");
@@ -38,11 +40,22 @@ async function turn(message: string) {
   if (result.options) console.log("options:", result.options.map((o) => o.title));
   if (result.libraryMatches.length) console.log("matches:", result.libraryMatches.map((m) => `${m.title} — ${m.reason}`));
   if (result.recipe) console.log(`recipe: ${result.recipe.title} · ${result.recipe.ingredients.length} ingredients · ${result.recipe.instructions.length} steps · chol ${result.recipe.nutrition.cholesterol}mg · shoppingNames: ${result.recipe.ingredients.map((i) => i.shoppingName).join(", ")}`);
+  return result;
+}
+const problems: string[] = [];
+function expectRecipe(when: string, recipe: ParsedRecipe | null) {
+  if (!recipe) return problems.push(`${when}: no recipe`);
+  if (recipe.ingredients.length < 5) problems.push(`${when}: only ${recipe.ingredients.length} ingredients`);
+  problems.push(...nutritionWarnings(recipe).map((warning) => `${when}: ${warning}`));
 }
 async function main() {
-  await turn("I have chicken thighs and half a bag of rice, want something quick for tonight");
-  const first = history[1];
-  await turn(`Let's make: ${first.role === "assistant" && first.options ? first.options[0].title : "the first one"}`);
-  await turn("Make it lower in cholesterol and serve 4");
+  const { options } = await turn("I have chicken thighs and half a bag of rice, want something quick for tonight");
+  if (!options?.length) problems.push("first turn: no options");
+  expectRecipe("picked option", (await turn(`Let's make: ${options?.[0]?.title ?? "the first one"}`)).recipe);
+  const { recipe } = await turn("Make it lower in cholesterol and serve 4");
+  expectRecipe("revision", recipe);
+  if (recipe && recipe.servings !== 4) problems.push(`revision: serves ${recipe.servings}, asked for 4`);
+  console.log(problems.length ? `\nFAIL\n${problems.map((p) => `  ✗ ${p}`).join("\n")}` : "\nPASS");
+  process.exit(problems.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

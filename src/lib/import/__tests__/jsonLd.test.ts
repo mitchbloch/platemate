@@ -16,7 +16,7 @@ describe("extractRecipeJsonLd", () => {
   it("reads a top-level Recipe", () => {
     const result = extractRecipeJsonLd(ld(soup), PAGE);
     expect(result?.recipe).toMatchObject({ name: "Lentil Soup", recipeIngredient: ["1 cup lentils", "4 cups stock"], recipeInstructions: ["Simmer 30 minutes."] });
-    expect(result?.ingredientCount).toBe(2);
+    expect(result?.ingredients).toHaveLength(2);
   });
 
   it("finds a Recipe inside @graph (Yoast / WP Recipe Maker)", () => {

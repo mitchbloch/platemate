@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportSource } from "../import";
 import { RECIPE_MODEL } from "../models";
 
@@ -157,37 +157,111 @@ describe("parseRecipe", () => {
   });
 
   it("fails fast when the deadline is already spent", async () => {
-    await expect(parseRecipe(source(), createDeadline(1_000))).rejects.toThrow("Importing took too long — try again");
+    await expect(parseRecipe(source(), createDeadline(1_000))).rejects.toMatchObject({ reason: "timeout" });
     expect(state.lastRequest).toBeNull();
   });
 
-  it("warns when structured ingredient count and parsed count differ", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await parseRecipe(source({ expectedIngredientCount: 3 }), budget());
-    expect(warn).toHaveBeenCalledWith("[import] ingredient count mismatch", expect.objectContaining({ structured: 3, parsed: 1 }));
-    warn.mockRestore();
-  });
-
-  it("turns a Claude timeout into a retryable message (seen live 2026-11-01)", async () => {
+  it("turns a Claude timeout into a failure with a way on (seen live 2026-11-01)", async () => {
     state.error = new sdkErrors.APIConnectionTimeoutError();
-    await expect(parseRecipe(source(), createDeadline(30_000))).rejects.toThrow("Importing took too long — try again");
+    await expect(parseRecipe(source(), createDeadline(30_000))).rejects.toMatchObject({ reason: "timeout" });
     state.error = new sdkErrors.APIUserAbortError();
-    await expect(parseRecipe(source(), createDeadline(30_000))).rejects.toThrow("Importing took too long — try again");
+    await expect(parseRecipe(source(), createDeadline(30_000))).rejects.toMatchObject({ reason: "timeout" });
   });
 
-  it("hides raw SDK/API errors behind a plain message, keeping them as the cause (seen on the Vercel preview)", async () => {
-    const missingKey = new Error("Could not resolve authentication method. Expected one of apiKey, authToken, ...");
-    state.error = missingKey;
-    const err = await parseRecipe(source(), budget()).then(() => null, (e: Error) => e);
-    expect(err?.message).toBe("Couldn't read the recipe right now — try again in a minute");
-    expect(err?.cause).toBe(missingKey);
+  it("passes other API errors on for the log (importErrorResult hides them from the user)", async () => {
+    state.error = new Error("Could not resolve authentication method");
+    await expect(parseRecipe(source(), budget())).rejects.toBe(state.error);
   });
 
-  it("surfaces refusals and truncation as errors", async () => {
+  it("tells refusals and truncation apart", async () => {
     state.response = reply({}, "refusal");
-    await expect(parseRecipe(source(), budget())).rejects.toThrow("declined");
+    await expect(parseRecipe(source(), budget())).rejects.toMatchObject({ reason: "refused" });
     state.response = reply({}, "max_tokens");
-    await expect(parseRecipe(source(), budget())).rejects.toThrow("too long");
+    await expect(parseRecipe(source(), budget())).rejects.toMatchObject({ reason: "too_long" });
+  });
+});
+
+describe("structured pages", () => {
+  const lines = ["1kg lean ground chicken", "For the sauce:", "2 cloves garlic", "Parsley and mint, to serve"];
+  const item = (name: string, sourceIndex: unknown) => ({ name, quantity: 1, unit: "kg", preparation: null, category: "other", shoppingName: name, sourceIndex });
+  const structured = source({ sections: [{ label: "STRUCTURED DATA", text: "{}" }], ingredientLines: lines });
+  const itemSchema = () =>
+    (state.lastRequest!.output_config as { format: { schema: { properties: { ingredients: { items: { required: string[]; properties: object } } } } } })
+      .format.schema.properties.ingredients.items;
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { warn = vi.spyOn(console, "warn").mockImplementation(() => {}); });
+  afterEach(() => warn.mockRestore());
+
+  it("asks for line numbers instead of copies, and takes the lines from the page", async () => {
+    state.response = reply(recipeJson({ ingredients: [item("chicken", 0), item("garlic", 2), item("parsley", 3), item("mint", 3)] }));
+    const recipe = await parseRecipe(structured, budget());
+    expect(itemSchema().properties).not.toHaveProperty("raw");
+    expect(itemSchema().required).toContain("sourceIndex");
+    expect(recipe.ingredients.map((i) => i.raw)).toEqual([lines[0], lines[2], lines[3], lines[3]]);
+    expect(recipe.ingredients[0]).not.toHaveProperty("sourceIndex");
+    // The heading isn't an ingredient, and one line may hold two
+    expect(recipe.importWarnings).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("writes the line itself when the number is no use", async () => {
+    state.response = reply(recipeJson({ ingredients: [item("chicken", 99), item("garlic", "x")] }));
+    expect((await parseRecipe(structured, budget())).ingredients.map((i) => i.raw)).toEqual(["1 kg chicken", "1 kg garlic"]);
+  });
+
+  it("names the lines that were left out, a few at most", async () => {
+    state.response = reply(recipeJson({ ingredients: [item("chicken", 0), item("garlic", 2)] }));
+    expect((await parseRecipe(structured, budget())).importWarnings).toEqual(["Not imported from the page: “Parsley and mint, to serve”."]);
+    const many = { ...structured, ingredientLines: ["a", "b", "c", "d", "e", "f"] };
+    state.response = reply(recipeJson({ ingredients: [item("a", 0)] }));
+    expect((await parseRecipe(many, budget())).importWarnings).toEqual(["Not imported from the page: “b”, “c”, “d” and 2 more."]);
+  });
+
+  it("has the ingredients answered before the nutrition estimated from them", async () => {
+    for (const from of [structured, source()]) {
+      await parseRecipe(from, budget());
+      const { properties } = (state.lastRequest!.output_config as { format: { schema: { properties: object } } }).format.schema;
+      const order = Object.keys(properties);
+      expect(order.indexOf("ingredients")).toBeLessThan(order.indexOf("nutrition"));
+      expect(order.indexOf("servings")).toBeLessThan(order.indexOf("nutrition"));
+    }
+  });
+
+  it("still asks for the line itself for every other source", async () => {
+    await parseRecipe(source(), budget());
+    expect(itemSchema().required).toContain("raw");
+    expect(itemSchema().properties).not.toHaveProperty("sourceIndex");
+  });
+});
+
+describe("import warnings", () => {
+  const long = source({ sections: [{ label: "CAPTION", text: "Mix the chicken with the spices. ".repeat(12) }] });
+  const warningsOf = async (from: ImportSource, over: object = {}) => {
+    state.response = reply(recipeJson({ servingsStated: true, ...over }));
+    return (await parseRecipe(from, budget())).importWarnings;
+  };
+
+  it("has nothing to say about a complete recipe", async () => {
+    expect(await warningsOf(long)).toEqual([]);
+  });
+  it("mentions a very short source, but not text the user pasted", async () => {
+    expect(await warningsOf(source())).toEqual(["The source was very short, so ingredients or steps may be missing."]);
+    expect(await warningsOf(source({ sections: [{ label: "USER TEXT", text: "2 eggs" }] }))).toEqual([]);
+    expect(await warningsOf(source({ sections: [], images: ["AAAA"] }))).toEqual([]);
+  });
+  it("says which servings were assumed", async () => {
+    expect(await warningsOf(long, { servingsStated: false, servings: 2 })).toEqual(["The source doesn't say how many it serves. We assumed 2."]);
+  });
+  it("keeps a recipe without steps", async () => {
+    expect(await warningsOf(long, { instructions: [] })).toEqual(["No steps were found. Add at least one to save the recipe."]);
+  });
+  it("passes on how the source was found", async () => {
+    expect(await warningsOf({ ...long, note: "From TikTok" })).toEqual(["From TikTok"]);
+  });
+  it("tells the model not to fill gaps", async () => {
+    await warningsOf(long);
+    expect(state.lastRequest!.system).toContain("Do not invent ingredients or steps");
+    expect(state.lastRequest!.system).not.toContain("infer reasonable missing details");
   });
 });
 

@@ -8,7 +8,10 @@ export type ImportFailureReason =
   | "not_found"
   | "no_recipe"
   | "unsupported"
-  | "fetch_failed";
+  | "fetch_failed"
+  | "timeout"
+  | "too_long"
+  | "refused";
 
 const FAILURE_MESSAGES: Record<ImportFailureReason, string> = {
   blocked: "This site doesn't allow automatic import.",
@@ -19,9 +22,15 @@ const FAILURE_MESSAGES: Record<ImportFailureReason, string> = {
   no_recipe: "Couldn't find a full recipe there (it may be behind a paywall).",
   unsupported: "That link isn't a page we can read.",
   fetch_failed: "Couldn't reach that page.",
+  timeout: "That took too long.",
+  too_long: "That recipe is too long to import in one go.",
+  refused: "The assistant couldn't read that content.",
 };
 
-/** An import that failed for a reason outside our control. The route turns
+/** For everything the user can't act on; the cause is in the logs */
+const UNEXPECTED_MESSAGE = "Couldn't read the recipe right now — try again in a minute";
+
+/** An import that failed for a reason the user can work around. The route turns
  *  it into a 422 that moves the user to Paste Text; `detail` is for logs. */
 export class ImportFailure extends Error {
   constructor(
@@ -64,5 +73,5 @@ export function importErrorResult(
   }
   logImport({ source: ctx.source, outcome: "error", stage: ctx.stage, ms });
   console.error("Recipe import error:", error);
-  return { status: 500, body: { error: error instanceof Error ? error.message : "Failed to import recipe" } };
+  return { status: 500, body: { error: UNEXPECTED_MESSAGE } };
 }

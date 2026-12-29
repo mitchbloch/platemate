@@ -98,7 +98,9 @@ Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - **No invented recipes**: when the source has no recipe ("recipe in bio"), import says so instead of guessing.
 - **Daily limits**: 40 imports per user, and 300 imports and generated answers across all users, over a rolling 24 hours. Attempts count even if they fail, because each one can cost money. Changing a limit takes a migration.
 - **Duplicates are flagged, not blocked**: a link already in the library stops before the AI call, and a matching name is noted on the review screen. Either way the user can still add it.
-- **Drift check**: `npm run eval:import` runs one real link per source and reports each stage, so the next silent platform change is caught by a script.
+- **Say what is uncertain**: the review screen lists what to check: ingredient lines that weren't imported, servings the source doesn't state, missing steps, a very short source.
+- **A failed import has a next step**: slow, too long and refused imports say so and move to Paste Text with the link kept.
+- **Drift check**: `npm run eval:import` runs one real link per source and compares it with what is expected. It also runs every day on GitHub, which emails the owner when a source changes.
 
 ## Phase 11: In-Store Reliability, Planned Week, Ratings — Design Decisions
 Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
