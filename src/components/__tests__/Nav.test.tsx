@@ -72,4 +72,11 @@ describe("Nav", () => {
     render(<Nav />);
     expect(mobileTab("Plan").className).toContain("min-h-11");
   });
+
+  it("is fixed by default and an in-flow row when docked in an app shell", () => {
+    const { rerender } = render(<Nav />);
+    expect(screen.getByRole("navigation", { name: "Tabs" }).className).toContain("fixed");
+    rerender(<Nav docked />);
+    expect(screen.getByRole("navigation", { name: "Tabs" }).className).not.toContain("fixed");
+  });
 });

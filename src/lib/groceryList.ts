@@ -6,6 +6,7 @@ import {
   normalizeUnit,
   sumConvertibleQuantities,
 } from "./ingredientMerge";
+import { rowToGroceryListItem } from "./groceryRows";
 import { getPinnedItems } from "./pinnedItems";
 import { getPantryItems } from "./pantryItems";
 import type {
@@ -32,24 +33,6 @@ function rowToGroceryList(row: Record<string, unknown>): GroceryList {
     completedAt: (row.completed_at as string) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
-  };
-}
-
-function rowToGroceryListItem(row: Record<string, unknown>): GroceryListItem {
-  return {
-    id: row.id as string,
-    householdId: row.household_id as string,
-    groceryListId: row.grocery_list_id as string,
-    name: row.name as string,
-    quantity: row.quantity as number | null,
-    unit: row.unit as string | null,
-    category: row.category as IngredientCategory,
-    store: row.store as StoreName,
-    checked: row.checked as boolean,
-    dismissed: row.dismissed as boolean,
-    recipeIds: row.recipe_ids as string[],
-    isManual: row.is_manual as boolean,
-    sortOrder: (row.sort_order as number) ?? 0,
   };
 }
 
@@ -426,6 +409,7 @@ export async function addGroceryListItem(
   return rowToGroceryListItem(data);
 }
 
+/** False if the item is gone, e.g. replaced when the list was regenerated. */
 export async function updateGroceryListItem(
   itemId: string,
   updates: Partial<{
@@ -438,7 +422,7 @@ export async function updateGroceryListItem(
     dismissed: boolean;
     sortOrder: number;
   }>,
-): Promise<void> {
+): Promise<boolean> {
   const supabase = await createClient();
 
   const row: Record<string, unknown> = {};
@@ -451,12 +435,14 @@ export async function updateGroceryListItem(
   if (updates.dismissed !== undefined) row.dismissed = updates.dismissed;
   if (updates.sortOrder !== undefined) row.sort_order = updates.sortOrder;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("grocery_list_items")
     .update(row)
-    .eq("id", itemId);
+    .eq("id", itemId)
+    .select("id");
 
   if (error) throw error;
+  return (data ?? []).length > 0;
 }
 
 export async function bulkUpdateSortOrder(
@@ -515,35 +501,6 @@ export async function updateGroceryList(
     .eq("id", listId);
 
   if (error) throw error;
-}
-
-/**
- * Smart week defaulting: if the current calendar week's list is completed,
- * return next week instead. Single-hop only.
- */
-export async function getSmartWeekStart(
-  currentWeekStart: string,
-): Promise<string> {
-  const supabase = await createClient();
-  const householdId = await getActiveHouseholdId();
-  const { data } = await supabase
-    .from("grocery_lists")
-    .select("week_start")
-    .eq("household_id", householdId)
-    .eq("status", "completed")
-    .eq("week_start", currentWeekStart)
-    .maybeSingle();
-
-  if (data) {
-    const d = new Date(currentWeekStart + "T00:00:00");
-    d.setDate(d.getDate() + 7);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
-
-  return currentWeekStart;
 }
 
 // ── Helpers ──

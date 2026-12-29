@@ -21,7 +21,7 @@ const NAV_ITEMS = [
     label: "Recipes",
     icon: (
       <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden="true">
-        <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
+        <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v11A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-11A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
       </svg>
     ),
   },
@@ -70,7 +70,9 @@ function TabContent({ children }: { children: ReactNode }) {
   );
 }
 
-export default function Nav() {
+/** `docked`: the bottom bar is a row in an <AppShell> instead of being fixed
+ *  over a scrolling document. */
+export default function Nav({ docked = false }: { docked?: boolean }) {
   const pathname = usePathname();
   // Highlight the tapped tab immediately instead of waiting for the server
   // render. Remembered together with the path it was tapped from, so a stale
@@ -111,7 +113,7 @@ export default function Nav() {
       </nav>
 
       {/* Mobile: logo-only top bar */}
-      <nav className="border-b border-border bg-surface sm:hidden">
+      <nav className="shrink-0 border-b border-border bg-surface sm:hidden">
         <div className="flex items-center justify-center px-4 py-3">
           <Link href="/" className="font-display text-xl font-semibold tracking-tight text-primary">
             Platemate
@@ -119,10 +121,13 @@ export default function Nav() {
         </div>
       </nav>
 
-      {/* Mobile: fixed bottom tab bar. Solid surface — backdrop-blur over
+      {/* Mobile: bottom tab bar. Solid surface — backdrop-blur over
           scrolling content is a compositing cost on iOS. */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-surface sm:hidden"
+        aria-label="Tabs"
+        className={`border-t border-border bg-surface sm:hidden ${
+          docked ? "order-last shrink-0" : "fixed bottom-0 left-0 right-0 z-50"
+        }`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="flex">

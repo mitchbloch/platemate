@@ -24,6 +24,9 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **Drift check**: `npm run eval:import` (one live URL per source; `-- --parse` adds Claude, a few cents) — run when an import source misbehaves or before touching `src/lib/import/`
 - **Unordered meal sets**: weekly planner uses sets (not day-assigned grids) — matches actual workflow
 - **Weeks start Sunday**: grocery shopping + first cook is Sunday
+- **Current week is server-owned**: pages compute it with `getWeekStart()` (America/New_York) and pass it down; client code never derives it from the device clock. Which week opens is decided in `src/lib/defaultWeek.ts`
+- **Grocery sync** (Phase 11): check-offs go through the queue in `src/lib/grocerySync.ts` (retried, stored on the device); pending changes win over server data. `useGroceryRealtime` owns the change feed, the private `grocery-live:<listId>` broadcast channel and the catch-up reads
+- **App shell**: `/grocery` on phones scrolls inside `.app-shell` with the tab bar docked below, not `position: fixed` (iOS leaves the viewport short after the keyboard closes)
 - **Optimistic UI**: meal add/remove updates state immediately, reverts on API failure
 
 ## Conventions
@@ -64,7 +67,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — Aggregated weekly nutrition with color-coded flags
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 020 daily limits on Claude calls)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)
@@ -77,12 +80,13 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 2. **Recipe Management** — Import, parse, CRUD, library UI ✅
 3. **Meal Planning** — Weekly planner, smart suggestions, nutrition summary, history tracking ✅
 4. **Grocery List** — Dedup, store tagging, real-time shared list, Edit/Shop modes, pantry staples ✅
-5. **Polish & Growth** — multi-household support, sign-up + onboarding ✅. Ratings open. The USDA nutrition and smart-merge (5B) designs were not built; superseded, see `PRD.md`
+5. **Polish & Growth** — multi-household support, sign-up + onboarding ✅. Ratings: Phase 11. The USDA nutrition and smart-merge (5B) designs were not built; superseded, see `PRD.md`
 6. **Security & Reliability Audit** (2026-07) ✅
 7. **Import & Grocery Merge Reliability** (2026-07) ✅
 8. **Mobile QoL + Share/Search/Staples/Generation** — see `tasks/phase8_qol_and_features.md` ✅
 9. **Recipe Import Pipeline + Screenshot Import** — see `tasks/phase9_recipe_import.md` ✅
 10. **Audit 2026-11** — in progress, see `tasks/todo.md`
+11. **In-Store Reliability, Planned Week, Ratings** — see `tasks/phase11_in_store_and_ratings.md`
 
 ## Commands
 ```bash

@@ -1,16 +1,42 @@
-/** Client-side week helpers (local time). The server uses mealPlans.getWeekStart
- *  in America/New_York; on the client the device clock is the right one. */
+/**
+ * Week arithmetic on YYYY-MM-DD strings. Client-safe, and independent of the
+ * device's clock and timezone. "This week" comes from the server
+ * (mealPlans.getWeekStart) and is passed down.
+ */
 
-export function toLocalDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+/** What the API answers when a week parameter isn't one. */
+export const WEEK_START_ERROR = "Week must be a Sunday (YYYY-MM-DD)";
+
+/** A real calendar date that is a Sunday. */
+export function isWeekStart(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCDay() === 0;
 }
 
-/** Sunday of the current week, YYYY-MM-DD. */
-export function getCurrentWeekStart(now: Date = new Date()): string {
-  const d = new Date(now);
-  d.setDate(d.getDate() - d.getDay());
-  return toLocalDateString(d);
+export function shiftWeek(weekStart: string, weeks: number): string {
+  const date = new Date(`${weekStart}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + weeks * 7);
+  return date.toISOString().slice(0, 10);
+}
+
+/** "Week of Mar 23" */
+export function formatWeekLabel(weekStart: string): string {
+  const date = new Date(`${weekStart}T00:00:00Z`);
+  return `Week of ${date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+}
+
+// ── The week picked by hand ──
+
+const PICKED_WEEK_COOKIE = "platemate-week";
+const PICKED_WEEK_MAX_AGE_S = 12 * 60 * 60;
+
+/** Remember a week the user chose, so Plan and Grocery both open on it. */
+export function rememberWeek(weekStart: string) {
+  document.cookie = `${PICKED_WEEK_COOKIE}=${weekStart}; path=/; max-age=${PICKED_WEEK_MAX_AGE_S}; samesite=lax`;
+}
+
+export function readPickedWeek(cookies: { get(name: string): { value: string } | undefined }): string | null {
+  const value = cookies.get(PICKED_WEEK_COOKIE)?.value;
+  return isWeekStart(value) ? value : null;
 }

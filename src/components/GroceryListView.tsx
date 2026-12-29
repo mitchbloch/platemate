@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useClickOutside } from "@/hooks/useClickOutside";
-import type { GroceryList, GroceryListItem, GroceryDisplayCategory, IngredientCategory, PantryItem, PinnedGroceryItem, StoreName } from "@/lib/types";
+import { useGroceryQueue } from "@/hooks/useGroceryQueue";
+import { useGroceryRealtime } from "@/hooks/useGroceryRealtime";
+import { apiFetch } from "@/lib/apiFetch";
+import { upsertItem, withChange, type SyncField } from "@/lib/grocerySync";
+import type { GroceryList, GroceryListItem, GroceryListStatus, GroceryListWithItems, GroceryDisplayCategory, IngredientCategory, PantryItem, PinnedGroceryItem, StoreName } from "@/lib/types";
 import { INGREDIENT_TO_GROCERY_CATEGORY, GROCERY_CATEGORY_LABELS, GROCERY_CATEGORY_ORDER, toGroceryDisplayCategory } from "@/lib/categoryMap";
 import { NON_TJ_STORES, STORE_LABELS } from "@/lib/types";
 import { formatForClipboard } from "@/lib/groceryExport";
+import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import { findStapleListItem, indexStaples, stapleForItem } from "@/lib/weeklyStaples";
-import { createClient } from "@/lib/supabase/client";
-import { subscribeToGroceryList } from "@/lib/supabase/realtime";
 import { useToast, ToastContainer } from "@/components/Toast";
 import CompletionModal from "@/components/CompletionModal";
 import {
@@ -41,6 +43,8 @@ interface GroceryListViewProps {
   initialList: GroceryList | null;
   initialItems: GroceryListItem[];
   initialWeekStart: string;
+  /** This week, as the server sees it. */
+  currentWeekStart: string;
   hasMeals: boolean;
   hasRecipeItems: boolean;
   initialPantryItems: PantryItem[];
@@ -48,33 +52,10 @@ interface GroceryListViewProps {
   initialFrequentItems: FrequentItem[];
 }
 
-/** Format a week start date as "Week of Mar 23" */
-function formatWeekLabel(weekStart: string): string {
-  const date = new Date(weekStart + "T00:00:00");
-  return `Week of ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
-}
-
-/** Format a Date as YYYY-MM-DD using local time (avoids UTC shift from toISOString) */
-function toLocalDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-/** Shift a week start by N weeks */
-function shiftWeek(weekStart: string, weeks: number): string {
-  const date = new Date(weekStart + "T00:00:00");
-  date.setDate(date.getDate() + weeks * 7);
-  return toLocalDateString(date);
-}
-
-/** Get Sunday of current week */
-function getCurrentWeekStart(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - d.getDay());
-  return toLocalDateString(d);
-}
+/** Unlike check-offs these aren't retried, so give a slow connection longer. */
+const EDIT_TIMEOUT_MS = 20_000;
+/** Generating reads every planned recipe, so it can outlast the usual limit. */
+const GENERATE_TIMEOUT_MS = 60_000;
 
 /** Format quantity for display */
 function formatQuantity(quantity: number | null, unit: string | null): string {
@@ -106,6 +87,7 @@ export default function GroceryListView({
   initialList,
   initialItems,
   initialWeekStart,
+  currentWeekStart,
   hasMeals: initialHasMeals,
   hasRecipeItems: initialHasRecipeItems,
   initialPantryItems,
@@ -142,96 +124,32 @@ export default function GroceryListView({
   const [pantryBanner, setPantryBanner] = useState<GroceryListItem[]>([]);
   const { toasts, showToast } = useToast();
 
-  const supabaseRef = useRef(createClient());
   const hasInteractedRef = useRef(false);
 
-  // ── Real-time Subscription ──
-  const listId = list?.id ?? null;
-  const channelRef = useRef<RealtimeChannel | null>(null);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── Live sync ──
+  const { queue, waitingCount } = useGroceryQueue();
+  const { broadcast, trackEdit } = useGroceryRealtime({
+    listId: list?.id ?? null,
+    queue,
+    poll: mode === "shop",
+    setItems,
+  });
 
   useEffect(() => {
-    if (!listId) return;
-
-    const supabase = supabaseRef.current;
-    let cancelled = false;
-
-    function cleanupChannel() {
-      if (retryTimerRef.current) {
-        clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = null;
+    const unsubscribe = queue.subscribe((event) => {
+      if (event.type === "rejected") {
+        const { op } = event;
+        setItems((prev) => withChange(prev, { ...op, value: !op.value }));
+        showToast("Couldn't save that change");
+      } else if (event.type === "pending") {
+        // Includes changes restored from last time, which the server's list
+        // doesn't have yet
+        setItems((prev) => queue.mergeSnapshot(prev, Date.now()));
       }
-      if (channelRef.current) {
-        channelRef.current.unsubscribe();
-        supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
-    }
-
-    async function subscribe() {
-      cleanupChannel();
-      if (cancelled) return;
-
-      // Ensure a fresh auth token before subscribing — an expired JWT
-      // causes the Realtime server to silently drop the subscription.
-      await supabase.auth.getUser();
-
-      if (cancelled) return;
-
-      channelRef.current = subscribeToGroceryList(supabase, listId!, {
-        onUpdate: (updatedItem) => {
-          setItems((prev) =>
-            prev.map((i) => (i.id === updatedItem.id ? updatedItem : i)),
-          );
-        },
-        onInsert: (newItem) => {
-          setItems((prev) => {
-            if (prev.some((i) => i.id === newItem.id)) return prev;
-            return [...prev, newItem];
-          });
-        },
-        onDelete: ({ id }) => {
-          setItems((prev) => prev.filter((i) => i.id !== id));
-        },
-        onStatus: (status) => {
-          if (cancelled) return;
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            // Retry after a short delay
-            retryTimerRef.current = setTimeout(() => {
-              if (!cancelled) subscribe();
-            }, 3000);
-          }
-        },
-      });
-    }
-
-    subscribe();
-
-    // Re-subscribe when the PWA returns from background/sleep — the WebSocket
-    // connection drops silently on mobile and won't recover without this.
-    // Also re-fetch current items so we don't miss changes that happened while
-    // the tab was hidden (Realtime events are NOT queued).
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
-        subscribe();
-        // Backfill any changes missed while the tab was hidden
-        fetch(`/api/grocery-lists?week=${weekStart}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (data?.items) setItems(data.items);
-          })
-          .catch(() => {});
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      cleanupChannel();
-    };
-  }, [listId, weekStart]);
+    });
+    queue.start();
+    return unsubscribe;
+  }, [queue, showToast]);
 
   // ── Completion Detection ──
   // checkedCount/activeCount computed early for the effect
@@ -250,7 +168,6 @@ export default function GroceryListView({
     }
   }, [mode, checkedCountForEffect, activeCountForEffect]);
 
-  const currentWeekStart = getCurrentWeekStart();
   const isCurrentWeek = weekStart === currentWeekStart;
 
   // Split items into active vs dismissed
@@ -302,46 +219,35 @@ export default function GroceryListView({
   // state after the user has navigated again.
   const fetchSeq = useRef(0);
 
+  // The week on screen, to fall back to when another one can't be loaded
+  const loadedWeekRef = useRef(initialWeekStart);
+
   const fetchWeekData = useCallback(async (week: string) => {
     const token = ++fetchSeq.current;
+    const requestedAt = Date.now();
     setLoading(true);
-    try {
-      const groceryRes = await fetch(`/api/grocery-lists?week=${week}`);
-      if (!groceryRes.ok) throw new Error("Failed to fetch");
-      const groceryData = await groceryRes.json();
-      if (token !== fetchSeq.current) return; // stale — a newer navigation won
-      setList(groceryData.list);
-      setItems(groceryData.items ?? []);
-      setHasRecipeItems(
-        (groceryData.items ?? []).some(
-          (i: GroceryListItem) => i.recipeIds.length > 0,
-        ),
-      );
+    const [grocery, plan] = await Promise.all([
+      apiFetch<GroceryListWithItems>(`/api/grocery-lists?week=${week}`),
+      apiFetch<{ meals: unknown[] }>(`/api/meal-plans?week=${week}`),
+    ]);
+    if (token !== fetchSeq.current) return; // stale — a newer navigation won
+    setLoading(false);
 
-      // Restore mode from persisted status
-      const status = groceryData.list?.status;
-      if (status === "completed") {
-        setMode("edit"); // completed weeks show in read-only edit view
-      } else if (status === "shop") {
-        setMode("shop");
-      } else {
-        setMode("edit");
-      }
-
-      const mealRes = await fetch(`/api/meal-plans?week=${week}`);
-      if (mealRes.ok && token === fetchSeq.current) {
-        const mealData = await mealRes.json();
-        setHasMeals((mealData.meals ?? []).length > 0);
-      }
-    } catch {
-      if (token !== fetchSeq.current) return;
-      setList(null);
-      setItems([]);
-      setHasMeals(false);
-    } finally {
-      if (token === fetchSeq.current) setLoading(false);
+    if (!grocery.data) {
+      setWeekStart(loadedWeekRef.current);
+      showToast("Couldn't load that week. Check your connection.");
+      return;
     }
-  }, []);
+    const { list: newList, items: newItems } = grocery.data;
+    loadedWeekRef.current = week;
+    rememberWeek(week);
+    setList(newList);
+    setItems(queue.mergeSnapshot(newItems, requestedAt));
+    setHasRecipeItems(newItems.some((i) => i.recipeIds.length > 0));
+    // Completed weeks show in the read-only edit view
+    setMode(newList.status === "shop" ? "shop" : "edit");
+    setHasMeals((plan.data?.meals.length ?? 0) > 0);
+  }, [queue, showToast]);
 
   // ── Navigation ──
 
@@ -374,23 +280,30 @@ export default function GroceryListView({
     await fetchWeekData(currentWeekStart);
   }
 
+  /** Save the list's status. False when it didn't reach the server. */
+  async function saveStatus(status: GroceryListStatus, completedAt?: string | null): Promise<boolean> {
+    if (!list) return false;
+    const { ok } = await apiFetch(`/api/grocery-lists/${list.id}`, {
+      method: "PATCH",
+      body: { status, completedAt },
+    });
+    if (ok) {
+      setList((prev) =>
+        prev?.id === list.id ? { ...prev, status, ...(completedAt !== undefined && { completedAt }) } : prev,
+      );
+    }
+    return ok;
+  }
+
   async function switchMode(newMode: "edit" | "shop") {
+    // Close the keyboard before its field leaves the page: iOS doesn't always
+    // restore the screen height when a focused field is removed
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setMode(newMode);
     setAddingItem(null);
     bumpCloseKey();
-
-    if (list) {
-      try {
-        await fetch(`/api/grocery-lists/${list.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: newMode }),
-        });
-        setList({ ...list, status: newMode });
-      } catch {
-        // Silent fail — mode is still set locally
-      }
-    }
+    // The switch still works on this phone if saving it fails
+    if (!(await saveStatus(newMode))) showToast("Couldn't save the mode. It's only set on this device.");
   }
 
   // ── Completion Flow ──
@@ -400,158 +313,80 @@ export default function GroceryListView({
   }
 
   async function completeWeek() {
-    if (!list) return;
     setShowCompletionModal(false);
-
-    try {
-      await fetch(`/api/grocery-lists/${list.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "completed",
-          completedAt: new Date().toISOString(),
-        }),
-      });
-      setList({ ...list, status: "completed", completedAt: new Date().toISOString() });
-    } catch {
+    if (!(await saveStatus("completed", new Date().toISOString()))) {
       showToast("Failed to mark week as complete");
       return;
     }
-
-    // Navigate to next week
     const nextWeek = shiftWeek(weekStart, 1);
     changeWeek(nextWeek);
     await fetchWeekData(nextWeek);
   }
 
   async function reopenWeek() {
-    if (!list) return;
-    try {
-      await fetch(`/api/grocery-lists/${list.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "edit", completedAt: null }),
-      });
-      setList({ ...list, status: "edit", completedAt: null });
-      setMode("edit");
-    } catch {
-      showToast("Failed to reopen week");
-    }
+    if (await saveStatus("edit", null)) setMode("edit");
+    else showToast("Failed to reopen week");
   }
 
   // ── Generate List ──
 
   async function generateList() {
     setGenerating(true);
-    try {
-      const res = await fetch("/api/grocery-lists", {
+    const requestedAt = Date.now();
+    const { data, error } = await trackEdit(() =>
+      apiFetch<GroceryListWithItems & { pantryDismissedNames?: string[] }>("/api/grocery-lists", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.error || "Failed to generate list");
-        return;
-      }
-      const data = await res.json();
-      setList(data.list);
-      setItems(data.items);
-      setHasRecipeItems(true);
-      setMode("edit");
-      bumpCloseKey();
-
-      // Show pantry banner for auto-dismissed items
-      const dismissedNames = new Set<string>(data.pantryDismissedNames ?? []);
-      if (dismissedNames.size > 0) {
-        const dismissedItems = (data.items as GroceryListItem[]).filter(
-          (i) => i.dismissed && dismissedNames.has(i.name),
-        );
-        setPantryBanner(dismissedItems);
-      } else {
-        setPantryBanner([]);
-      }
-    } catch {
-      alert("Failed to generate grocery list");
-    } finally {
-      setGenerating(false);
+        body: { weekStart },
+        timeoutMs: GENERATE_TIMEOUT_MS,
+      }),
+    );
+    setGenerating(false);
+    if (!data) {
+      alert(error || "Failed to generate list");
+      return;
     }
+    setList(data.list);
+    setItems(queue.mergeSnapshot(data.items, requestedAt));
+    setHasRecipeItems(true);
+    setMode("edit");
+    bumpCloseKey();
+
+    // Show pantry banner for auto-dismissed items
+    const dismissedNames = new Set(data.pantryDismissedNames ?? []);
+    setPantryBanner(data.items.filter((i) => i.dismissed && dismissedNames.has(i.name)));
   }
 
-  // ── Check/Uncheck (Shop mode) ──
+  // ── Check / Dismiss ──
 
-  async function toggleCheck(item: GroceryListItem) {
+  /** Shows at once here and on the other phone; the queue saves it. */
+  function setField(item: GroceryListItem, field: SyncField, value: boolean) {
+    const change = { itemId: item.id, field, value };
+    setItems((prev) => withChange(prev, change));
+    broadcast(change);
+    queue.change(item.groceryListId, change);
+  }
+
+  function toggleCheck(item: GroceryListItem) {
     hasInteractedRef.current = true;
-    const newChecked = !item.checked;
-    setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, checked: newChecked } : i)),
-    );
-
-    try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, checked: newChecked }),
-      });
-      if (!res.ok) throw new Error("Failed to update");
-    } catch {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, checked: !newChecked } : i)),
-      );
-    }
+    setField(item, "checked", !item.checked);
   }
 
-  // ── Dismiss/Restore (Edit mode) ──
+  const dismissItem = (item: GroceryListItem) => setField(item, "dismissed", true);
+  const restoreItem = (item: GroceryListItem) => setField(item, "dismissed", false);
 
-  /** Returns true when the dismiss was persisted (callers chain on it). */
-  async function dismissItem(item: GroceryListItem): Promise<boolean> {
-    setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, dismissed: true } : i)),
+  /** Any other change to the list's items: saved once, not queued. */
+  async function saveItems<T>(method: string, body: unknown, path = ""): Promise<T> {
+    const { ok, data, error } = await trackEdit(() =>
+      apiFetch<T>(`/api/grocery-lists/${list?.id}/items${path}`, { method, body, timeoutMs: EDIT_TIMEOUT_MS }),
     );
-
-    try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, dismissed: true }),
-      });
-      if (!res.ok) throw new Error("Failed to dismiss");
-      return true;
-    } catch {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, dismissed: false } : i)),
-      );
-      return false;
-    }
-  }
-
-  async function restoreItem(item: GroceryListItem) {
-    setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, dismissed: false } : i)),
-    );
-
-    try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, dismissed: false }),
-      });
-      if (!res.ok) throw new Error("Failed to restore");
-    } catch {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, dismissed: true } : i)),
-      );
-    }
+    if (!ok) throw new Error(error ?? "Failed to save");
+    return data as T;
   }
 
   // ── Mark as Pantry Staple ──
 
   async function markAsPantryStaple(item: GroceryListItem) {
-    const dismissed = await dismissItem(item);
-    if (!dismissed) {
-      showToast("Failed to update item");
-      return;
-    }
+    dismissItem(item);
 
     try {
       const res = await fetch("/api/pantry-items", {
@@ -665,20 +500,14 @@ export default function GroceryListView({
   async function addStapleToList(staple: PinnedGroceryItem) {
     if (!list) return;
     try {
-      const res = await fetch(`/api/grocery-lists/${list.id}/items`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: staple.name,
-          quantity: staple.quantity,
-          unit: staple.unit,
-          category: staple.category,
-          store: staple.store,
-        }),
+      const created = await saveItems<GroceryListItem>("POST", {
+        name: staple.name,
+        quantity: staple.quantity,
+        unit: staple.unit,
+        category: staple.category,
+        store: staple.store,
       });
-      if (!res.ok) throw new Error("Failed to add");
-      const created: GroceryListItem = await res.json();
-      setItems((prev) => [...prev, created]);
+      setItems((prev) => upsertItem(prev, created));
       showToast(`"${staple.name}" added to this week`, "success");
     } catch {
       showToast("Failed to add staple to this week", "error");
@@ -709,14 +538,8 @@ export default function GroceryListView({
 
     try {
       // Add to grocery list
-      const res = await fetch(`/api/grocery-lists/${list.id}/items`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, category, store, quantity, unit }),
-      });
-      if (!res.ok) throw new Error("Failed to add");
-      const newItem = await res.json();
-      setItems((prev) => [...prev, newItem]);
+      const newItem = await saveItems<GroceryListItem>("POST", { name, category, store, quantity, unit });
+      setItems((prev) => upsertItem(prev, newItem));
 
       // Also pin as weekly staple if toggled
       if (isWeekly) {
@@ -775,18 +598,14 @@ export default function GroceryListView({
     setItems((prev) => prev.filter((i) => i.id !== item.id));
 
     try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id }),
-      });
-      if (!res.ok) throw new Error("Failed to delete");
+      await saveItems("DELETE", { itemId: item.id });
     } catch {
       setItems((prev) => {
         const restored = [...prev];
         restored.splice(index, 0, item);
         return restored;
       });
+      showToast(`Couldn't remove "${item.name}"`);
     }
   }
 
@@ -799,16 +618,12 @@ export default function GroceryListView({
     );
 
     try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, store: newStore }),
-      });
-      if (!res.ok) throw new Error("Failed to update");
+      await saveItems("PATCH", { itemId: item.id, store: newStore });
     } catch {
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, store: oldStore } : i)),
       );
+      showToast("Couldn't change the store");
     }
   }
 
@@ -838,16 +653,13 @@ export default function GroceryListView({
     setEditingItemId(null);
 
     try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, ...updates }),
-      });
-      if (!res.ok) throw new Error("Failed to update");
+      await saveItems("PATCH", { itemId: item.id, ...updates });
     } catch {
       // Revert on failure
       setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? oldItem : i)),
+        prev.map((i) =>
+          i.id === item.id ? { ...oldItem, checked: i.checked, dismissed: i.dismissed } : i,
+        ),
       );
       showToast("Failed to update item", "error");
     }
@@ -869,7 +681,7 @@ export default function GroceryListView({
     }));
 
     // Optimistic update
-    const prevItems = [...items];
+    const oldOrder = new Map(groupItems.map((i) => [i.id, i.sortOrder]));
     setItems((prev) =>
       prev.map((item) => {
         const update = updates.find((u) => u.id === item.id);
@@ -878,14 +690,9 @@ export default function GroceryListView({
     );
 
     try {
-      const res = await fetch(`/api/grocery-lists/${list!.id}/items/reorder`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: updates }),
-      });
-      if (!res.ok) throw new Error("Failed to reorder");
+      await saveItems("PUT", { items: updates }, "/reorder");
     } catch {
-      setItems(prevItems);
+      setItems((prev) => prev.map((i) => ({ ...i, sortOrder: oldOrder.get(i.id) ?? i.sortOrder })));
       showToast("Failed to save new order");
     }
   }
@@ -1005,6 +812,11 @@ export default function GroceryListView({
   return (
     <div className="space-y-6">
       <ToastContainer toasts={toasts} />
+      {waitingCount > 0 && (
+        <p role="status" className="sticky top-0 z-10 rounded-lg bg-gold-light px-3 py-2 text-center text-xs font-medium text-text">
+          {waitingCount} {waitingCount === 1 ? "change" : "changes"} waiting to sync
+        </p>
+      )}
       {/* Week Header */}
       <div className="flex items-center justify-between">
         <button

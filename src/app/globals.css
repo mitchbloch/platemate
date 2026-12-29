@@ -40,6 +40,31 @@ body {
   }
 }
 
+/* ── App shell (phones) ──
+   <main> scrolls between the header and the docked tab bar. See AppShell. */
+@media (max-width: 639px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell > main {
+    width: 100%;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 2rem;
+  }
+
+  /* The shell accounts for the tab bar itself */
+  .page-root:has(.app-shell) {
+    padding-bottom: 0;
+  }
+}
+
 /* Subtle paper grain texture */
 body::before {
   content: "";

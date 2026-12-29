@@ -2,14 +2,14 @@ import { Suspense } from "react";
 import Nav from "@/components/Nav";
 import WeeklyPlanner from "@/components/WeeklyPlanner";
 import { listRecipes } from "@/lib/recipes";
-import { getMealPlanWithRecipes, getWeekStart } from "@/lib/mealPlans";
-import { getSmartWeekStart } from "@/lib/groceryList";
+import { getDefaultWeek } from "@/lib/defaultWeek";
+import { getMealPlanWithRecipes } from "@/lib/mealPlans";
 import { getLastCookedDates } from "@/lib/recipeHistory";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlanPage() {
-  const weekStart = await getSmartWeekStart(getWeekStart());
+  const { weekStart, currentWeek } = await getDefaultWeek();
 
   const [recipes, { plan, meals }, lastCookedDates] = await Promise.all([
     listRecipes(),
@@ -28,6 +28,7 @@ export default async function PlanPage() {
             initialPlan={plan}
             initialMeals={meals}
             initialWeekStart={weekStart}
+            currentWeekStart={currentWeek}
             lastCookedDates={lastCookedDates}
           />
         </Suspense>

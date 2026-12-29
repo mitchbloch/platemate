@@ -45,7 +45,7 @@ describe("RecipeGenerator", () => {
       { role: "assistant", reply: "A few directions:", options: [{ title: "Lemon Chicken Orzo", summary: "30 min" }, { title: "Chicken Tikka", summary: "" }], recipe: null, libraryMatches: [], at: "" },
     ] });
     mockFetch(() => new Response(JSON.stringify(withOptions), { status: 200 }));
-    render(<RecipeGenerator drafts={[]} initial={null} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[]} initial={null} />);
 
     await user.type(screen.getByLabelText("Message"), "something with chicken{Enter}");
     expect(await screen.findByText("A few directions:")).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("RecipeGenerator", () => {
   it("saves the draft and opens the new recipe", async () => {
     const user = userEvent.setup();
     mockFetch((url) => new Response(JSON.stringify(url.endsWith("/save") ? { id: "r9" } : {}), { status: 201 }));
-    render(<RecipeGenerator drafts={[]} initial={gen({ draft, messages: [{ role: "assistant", reply: "Here", options: null, recipe: draft, libraryMatches: [], at: "" }] })} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[]} initial={gen({ draft, messages: [{ role: "assistant", reply: "Here", options: null, recipe: draft, libraryMatches: [], at: "" }] })} />);
     await user.click(screen.getByRole("button", { name: "Save to my recipes" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/recipes/r9"));
     expect(calls[0].url).toBe("/api/generate/g1/save");
@@ -73,7 +73,7 @@ describe("RecipeGenerator", () => {
     const user = userEvent.setup();
     mockFetch(() => new Response(JSON.stringify({ success: true }), { status: 200 }));
     const g = gen({ draft, messages: [{ role: "assistant", reply: "Here", options: null, recipe: draft, libraryMatches: [], at: "" }] });
-    render(<RecipeGenerator drafts={[g]} initial={g} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[g]} initial={g} />);
     expect(screen.getByRole("button", { name: "chicken" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/generate/g1" }));
@@ -84,13 +84,13 @@ describe("RecipeGenerator", () => {
   it("links library matches to the recipe (with a way back) and adds them to this week's plan", async () => {
     const user = userEvent.setup();
     mockFetch(() => new Response(JSON.stringify({ planId: "p", id: "m" }), { status: 201 }));
-    render(<RecipeGenerator drafts={[]} initial={gen({ messages: [{ role: "assistant", reply: "You already have:", options: null, recipe: null, libraryMatches: [{ recipeId: "r1", title: "Chicken Tacos", mealType: "lunch", reason: "uses chicken" }], at: "" }] })} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[]} initial={gen({ messages: [{ role: "assistant", reply: "You already have:", options: null, recipe: null, libraryMatches: [{ recipeId: "r1", title: "Chicken Tacos", mealType: "lunch", reason: "uses chicken" }], at: "" }] })} />);
     const link = screen.getByRole("link", { name: "Chicken Tacos" });
     expect(link.getAttribute("href")).toBe("/recipes/r1?from=%2Frecipes%2Fgenerate%3Fg%3Dg1");
     await user.click(screen.getByRole("button", { name: "Add to this week" }));
     await waitFor(() => expect(calls[0].url).toBe("/api/meal-plans/recipes"));
     expect(calls[0].body).toMatchObject({ recipeId: "r1", mealType: "lunch" }); // the recipe's own slot, not a hardcoded one
-    expect(String(calls[0].body!.weekStart)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(calls[0].body!.weekStart).toBe("2026-09-13");
     expect(await screen.findByText("Added to this week's plan")).toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe("RecipeGenerator", () => {
     const user = userEvent.setup();
     mockFetch(() => new Response(JSON.stringify({ error: "nope" }), { status: 500 }));
     const g = gen({ draft, messages: [{ role: "assistant", reply: "Here", options: null, recipe: draft, libraryMatches: [], at: "" }] });
-    render(<RecipeGenerator drafts={[g]} initial={g} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[g]} initial={g} />);
     await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(await screen.findByText("Couldn't discard that chat")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "chicken" })).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("RecipeGenerator", () => {
   it("shows the server's error and keeps the text so you can retry", async () => {
     const user = userEvent.setup();
     mockFetch(() => new Response(JSON.stringify({ error: "The assistant declined that request" }), { status: 422 }));
-    render(<RecipeGenerator drafts={[]} initial={null} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[]} initial={null} />);
     await user.type(screen.getByLabelText("Message"), "hello{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("The assistant declined that request");
     expect(screen.getByLabelText("Message")).toHaveValue("hello");
@@ -119,7 +119,7 @@ describe("RecipeGenerator", () => {
     let release!: (r: Response) => void;
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
     const other = gen({ id: "g2", title: "soup", messages: [{ role: "assistant", reply: "Soup thread", options: null, recipe: null, libraryMatches: [], at: "" }] });
-    render(<RecipeGenerator drafts={[other]} initial={null} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[other]} initial={null} />);
     await user.type(screen.getByLabelText("Message"), "chicken{Enter}");
     // While waiting, open the other draft
     await user.click(screen.getByRole("button", { name: "soup" }));
@@ -132,7 +132,7 @@ describe("RecipeGenerator", () => {
   });
 
   it("is read-only once saved", () => {
-    render(<RecipeGenerator drafts={[]} initial={gen({ status: "saved", savedRecipeId: "r5", draft, messages: [{ role: "assistant", reply: "Done", options: null, recipe: draft, libraryMatches: [], at: "" }] })} />);
+    render(<RecipeGenerator currentWeekStart="2026-09-13" drafts={[]} initial={gen({ status: "saved", savedRecipeId: "r5", draft, messages: [{ role: "assistant", reply: "Done", options: null, recipe: draft, libraryMatches: [], at: "" }] })} />);
     expect(screen.queryByLabelText("Message")).toBeNull();
     expect(screen.getByRole("link", { name: "Open recipe" })).toHaveAttribute("href", "/recipes/r5");
   });
