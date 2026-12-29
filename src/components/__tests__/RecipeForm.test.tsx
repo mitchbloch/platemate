@@ -198,3 +198,55 @@ describe("RecipeForm — screenshots", () => {
     expect(screen.getByAltText("Attached screenshot 1")).toBeInTheDocument();
   });
 });
+
+describe("RecipeForm — duplicates", () => {
+  const saved = { id: "r9", title: "Lentil Soup", sourceName: "Budget Bytes" };
+  const known = () => json({ error: "You already have this recipe.", reason: "duplicate", duplicate: saved }, 409);
+
+  it("says a link is already saved, and imports it only if asked", async () => {
+    responses["/api/recipes/parse"] = known;
+    const user = await importUrl("https://example.com/soup");
+    expect(await screen.findByRole("status")).toHaveTextContent("You already have “Lentil Soup” from Budget Bytes.");
+    expect(screen.getByRole("link", { name: "View recipe" })).toHaveAttribute("href", "/recipes/r9");
+
+    responses["/api/recipes/parse"] = () => json(parsed);
+    await user.click(screen.getByRole("button", { name: "Import anyway" }));
+    expect(await screen.findByDisplayValue("Sheetpan Chicken Kebabs")).toBeInTheDocument();
+    expect(calls.map((c) => c.body)).toEqual([
+      { url: "https://example.com/soup" },
+      { url: "https://example.com/soup", allowDuplicate: true },
+    ]);
+  });
+
+  it("drops the notice when the link is changed, so the new one is checked", async () => {
+    responses["/api/recipes/parse"] = known;
+    const user = await importUrl("https://example.com/soup");
+    await screen.findByRole("status");
+    await user.type(screen.getByLabelText("Recipe URL"), "-2");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Import Recipe" }));
+    expect(calls.at(-1)!.body).toEqual({ url: "https://example.com/soup-2" });
+  });
+
+  it("keeps pasted text when its link is already saved", async () => {
+    responses["/api/recipes/parse-text"] = known;
+    const user = await openPasteText();
+    await user.type(screen.getByLabelText("Recipe Text"), "lentils");
+    await user.click(screen.getByRole("button", { name: "Import Recipe" }));
+    expect(await screen.findByRole("button", { name: "Import anyway" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Recipe Text")).toHaveValue("lentils");
+  });
+
+  it("notes a matching name on review until it's renamed, and never blocks saving", async () => {
+    responses["/api/recipes/parse"] = () => json({ ...parsed, sameName: { ...saved, title: "Sheetpan chicken kebabs", sourceName: null } });
+    responses["/api/recipes"] = () => json({ id: "r1" });
+    const user = await importUrl("https://example.com/kebabs");
+    const title = await screen.findByDisplayValue("Sheetpan Chicken Kebabs");
+    expect(screen.getByRole("status")).toHaveTextContent("You already have “Sheetpan chicken kebabs”.");
+    await user.type(title, " II");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/recipes/r1"));
+    expect(calls[1].body).not.toHaveProperty("sameName");
+  });
+});

@@ -82,6 +82,7 @@ Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - **Screenshot import**: up to 5 screenshots/photos (caption, recipe card, cookbook page) in Paste Text mode, read in the same single call, downscaled in the browser, never stored. This is also the fallback for Instagram and blocked sites.
 - **No invented recipes**: when the source has no recipe ("recipe in bio"), import says so instead of guessing.
 - **Daily limits**: 40 imports per user, and 300 imports and generated answers across all users, over a rolling 24 hours. Attempts count even if they fail, because each one can cost money. Changing a limit takes a migration.
+- **Duplicates are flagged, not blocked**: a link already in the library stops before the AI call, and a matching name is noted on the review screen. Either way the user can still add it.
 - **Drift check**: `npm run eval:import` runs one real link per source and reports each stage, so the next silent platform change is caught by a script.
 
 ## Phase 11: In-Store Reliability, Planned Week, Ratings — Design Decisions

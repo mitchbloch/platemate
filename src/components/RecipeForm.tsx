@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ParsedRecipe } from "@/lib/types";
+import { sameRecipeName } from "@/lib/recipeSearch";
+import type { ParsedRecipe, SavedRecipeRef } from "@/lib/types";
 import { DIETARY_FLAG_LABELS } from "@/lib/types";
 import { isVideoSource } from "@/lib/import/platforms";
 import { MAX_IMPORT_SCREENSHOTS } from "@/lib/imageInput";
@@ -19,11 +21,21 @@ const FALLBACK_HINT = "Paste the recipe text or add screenshots below instead.";
 type FormState =
   | { step: "input" }
   | { step: "parsing" }
-  | { step: "review"; parsed: ParsedRecipe }
+  | { step: "duplicate"; recipe: SavedRecipeRef }
+  | { step: "review"; parsed: ParsedRecipe; sameName: SavedRecipeRef | null }
   | { step: "saving" }
   // "warning": something the user can do next (paste, add screenshots);
   // "error": something went wrong on our side
   | { step: "error"; message: string; tone: "warning" | "error" };
+
+/** “Lentil Soup” from Budget Bytes */
+function SavedRecipeName({ recipe }: { recipe: SavedRecipeRef }) {
+  return (
+    <>
+      &ldquo;{recipe.title}&rdquo;{recipe.sourceName && ` from ${recipe.sourceName}`}
+    </>
+  );
+}
 
 export default function RecipeForm() {
   const [inputMode, setInputMode] = useState<InputMode>("url");
@@ -49,9 +61,13 @@ export default function RecipeForm() {
     if (fileInput.current) fileInput.current.value = "";
   }
 
-  async function handleParse(e: React.FormEvent) {
-    e.preventDefault();
+  function changeUrl(next: string) {
+    setUrl(next);
+    // "Import anyway" was about the old link
+    if (formState.step === "duplicate") setFormState({ step: "input" });
+  }
 
+  async function runImport(allowDuplicate: boolean) {
     if (inputMode === "url" && !url.trim()) return;
     if (inputMode === "text" && !recipeText.trim() && screenshots.photos.length === 0) {
       setFormState({ step: "error", message: "Paste the recipe text or add a screenshot.", tone: "warning" });
@@ -71,18 +87,23 @@ export default function RecipeForm() {
             text: recipeText.trim(),
             images: screenshots.photos.map((p) => p.base64),
             sourceUrl: url.trim() || undefined,
+            allowDuplicate: allowDuplicate || undefined,
           }),
         });
       } else {
         res = await fetch("/api/recipes/parse", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: url.trim() }),
+          body: JSON.stringify({ url: url.trim(), allowDuplicate: allowDuplicate || undefined }),
         });
       }
 
       if (!res.ok) {
         const data = await res.json();
+        if (data.reason === "duplicate") {
+          setFormState({ step: "duplicate", recipe: data.duplicate });
+          return;
+        }
         // Import failed for a reason the user can work around (site blocks
         // us, private post, no recipe found): switch to Paste Text and keep
         // the link as the recipe's source
@@ -101,10 +122,13 @@ export default function RecipeForm() {
 
       // The server returns the link to save: short links resolved to the
       // canonical post, tracking params stripped
-      const { sourceUrl, ...parsed }: ParsedRecipe & { sourceUrl?: string | null } = await res.json();
+      const { sourceUrl, sameName, ...parsed }: ParsedRecipe & {
+        sourceUrl?: string | null;
+        sameName?: SavedRecipeRef | null;
+      } = await res.json();
       if (sourceUrl !== undefined) setUrl(sourceUrl ?? "");
       setEditedRecipe(toEditableRecipe(parsed));
-      setFormState({ step: "review", parsed });
+      setFormState({ step: "review", parsed, sameName: sameName ?? null });
     } catch (err) {
       setFormState({
         step: "error",
@@ -116,7 +140,7 @@ export default function RecipeForm() {
 
   async function handleSave() {
     if (!editedRecipe || formState.step !== "review") return;
-    const { parsed } = formState;
+    const { parsed, sameName } = formState;
 
     setFormState({ step: "saving" });
 
@@ -142,15 +166,21 @@ export default function RecipeForm() {
       router.push(`/recipes/${id}`);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Unknown error");
-      setFormState({ step: "review", parsed });
+      setFormState({ step: "review", parsed, sameName });
     }
   }
 
   // ── Input step ──
-  if (formState.step === "input" || formState.step === "error") {
+  if (formState.step === "input" || formState.step === "error" || formState.step === "duplicate") {
     return (
       <div>
-        <form onSubmit={handleParse} className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runImport(false);
+          }}
+          className="space-y-4"
+        >
           {/* First, so a fallback's reason is visible on a phone without scrolling */}
           {formState.step === "error" && (
             <div
@@ -162,6 +192,28 @@ export default function RecipeForm() {
               }`}
             >
               {formState.message}
+            </div>
+          )}
+          {formState.step === "duplicate" && (
+            <div role="status" className="rounded-xl border border-gold-light bg-gold-light/50 p-3 text-sm text-text">
+              <p>
+                You already have <SavedRecipeName recipe={formState.recipe} />.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href={`/recipes/${formState.recipe.id}`}
+                  className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-medium text-white transition-colors hover:bg-primary-dark"
+                >
+                  View recipe
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => runImport(true)}
+                  className="min-h-11 rounded-lg border border-border bg-surface px-4 text-text-secondary transition-colors hover:bg-border-light"
+                >
+                  Import anyway
+                </button>
+              </div>
             </div>
           )}
 
@@ -177,7 +229,7 @@ export default function RecipeForm() {
                 id="url"
                 type="url"
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => changeUrl(e.target.value)}
                 placeholder="Paste any recipe link — websites, TikTok, YouTube..."
                 required
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-text placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
@@ -251,7 +303,7 @@ export default function RecipeForm() {
                   id="source-url"
                   type="url"
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => changeUrl(e.target.value)}
                   placeholder="https://www.instagram.com/..."
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-text placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
                 />
@@ -302,13 +354,24 @@ export default function RecipeForm() {
 
   // ── Review step ──
   if (!editedRecipe || formState.step !== "review") return null;
-  const parsed = formState.parsed;
+  const { parsed, sameName } = formState;
 
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-accent-light bg-accent-light/50 p-3 text-sm text-accent">
         Review the extracted recipe below. Edit any fields before saving.
       </div>
+
+      {sameName && sameRecipeName(sameName.title, editedRecipe.title) && (
+        <div role="status" className="rounded-xl border border-gold-light bg-gold-light/50 p-3 text-sm text-text">
+          You already have <SavedRecipeName recipe={sameName} />.{" "}
+          {/* A new tab, so this import isn't lost */}
+          <Link href={`/recipes/${sameName.id}`} target="_blank" className="font-medium text-primary underline">
+            View it
+          </Link>{" "}
+          or save this one as well.
+        </div>
+      )}
 
       {parsed.dietaryFlags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

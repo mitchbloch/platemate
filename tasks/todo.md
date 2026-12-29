@@ -291,6 +291,11 @@ Trigger: user report — TikTok `tiktok.com/t/ZPLPoL8uG/` won't auto-import. Roo
 - [x] Browser walkthrough (local, phone width): TikTok link -> review -> saved ("TikTok — Panacea Palm", canonical link); AllRecipes -> fallback with cleaned link; 2 screenshots -> 9 ingredients / 6 steps; NYT -> French Onion Soup. FIXED fallback reason rendered below the fold
 - [ ] Draft PR; verify TikTok/YouTube/NYT on the Vercel preview (datacenter IPs)
 
+### Duplicate check (2026-12-29)
+Branch `feature/duplicate-recipes`. Spec: "Duplicate check" in `tasks/phase9_recipe_import.md`.
+- [x] Same link flagged before the AI call, same name noted on review; both can be added anyway
+- [x] Tests, lint, types, build, browser check, review
+
 ## Audit 2026-11
 ### S1: Dependency security updates
 Branch `fix/s1-dependency-security`.
