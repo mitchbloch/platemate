@@ -32,6 +32,8 @@ export function youTubeVideoId(url: string): string | null {
   return valid(match?.[1]);
 }
 
+const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+
 export interface YouTubeVideo {
   title: string;
   author: string;
@@ -43,7 +45,7 @@ export async function extractYouTube(url: string, deadline: Deadline): Promise<Y
   if (!id) throw new ImportFailure("unsupported", "not a YouTube video URL");
 
   // Always the watch page: embed/shorts/youtu.be variants carry less data
-  const page = await fetchPage(`https://www.youtube.com/watch?v=${id}`, { deadline });
+  const page = await fetchPage(watchUrl(id), { deadline });
   const onConsentWall = new URL(page.url).hostname.startsWith("consent.");
   const player = onConsentWall ? null : (extractEmbeddedJson(page.text, PLAYER_MARKER) as PlayerResponse | null);
   const status = player?.playabilityStatus?.status;
@@ -55,8 +57,29 @@ export async function extractYouTube(url: string, deadline: Deadline): Promise<Y
     throw new ImportFailure("blocked", onConsentWall ? "consent wall" : `playability ${status ?? "unknown"}`);
   }
 
-  const { title = "", author = "", shortDescription } = player.videoDetails ?? {};
-  const caption = [title, shortDescription?.trim()].filter(Boolean).join("\n\n");
+  const { title, author, shortDescription } = player.videoDetails ?? {};
+  return toVideo(id, url, title, author, shortDescription);
+}
+
+/** Title and channel only, from the endpoint YouTube offers for link
+ *  previews. It answers servers that get the bot check on the page. */
+export async function fetchYouTubeTitle(url: string, deadline: Deadline): Promise<YouTubeVideo | null> {
+  const id = youTubeVideoId(url);
+  if (!id) return null;
+  try {
+    const { text } = await fetchPage(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl(id))}&format=json`, {
+      deadline,
+      accept: "application/json",
+    });
+    const { title, author_name: author } = JSON.parse(text);
+    return typeof title === "string" && typeof author === "string" ? toVideo(id, url, title, author) : null;
+  } catch {
+    return null;
+  }
+}
+
+function toVideo(id: string, url: string, title = "", author = "", description = ""): YouTubeVideo {
+  const caption = [title, description.trim()].filter(Boolean).join("\n\n");
   return {
     title,
     author,

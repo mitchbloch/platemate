@@ -118,6 +118,7 @@ Add a kilo of lean ground chicken, two teaspoons of paprika and one of salt, mix
 
 export const YT_ID = "8j5Z9IHEAj8";
 export const YT_WATCH = `https://www.youtube.com/watch?v=${YT_ID}`;
+export const YT_OEMBED = `https://www.youtube.com/oembed?url=${encodeURIComponent(YT_WATCH)}&format=json`;
 export const YT_DESCRIPTION =
   "This easy skillet mushroom chicken is dinner in 20 minutes! 🍄 };\n\nIngredients:\n- 2 chicken breasts\n- 8 oz mushrooms\n- 1 cup stock\n\nMethod: sear the chicken, deglaze the pan, add the mushrooms and simmer until done.";
 

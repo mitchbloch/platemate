@@ -4,7 +4,7 @@ import { ImportFailure } from "./failure";
 import { extractRecipeJsonLd, extractSocialPosting } from "./jsonLd";
 import { contentLength, extractMeta, htmlToText } from "./text";
 import { extractTikTok } from "./tiktok";
-import { extractYouTube, type YouTubeVideo } from "./youtube";
+import { extractYouTube, fetchYouTubeTitle, type YouTubeVideo } from "./youtube";
 
 export type SectionLabel = "STRUCTURED DATA" | "PAGE TEXT" | "CAPTION" | "TRANSCRIPT" | "USER TEXT";
 
@@ -204,10 +204,22 @@ async function extractInstagram(url: string, deadline: Deadline, hops: number): 
   return { ...source, note: `Instagram can't be read directly, so this came from ${source.sourceName}. Check that it's the same recipe.` };
 }
 
-/** Many Shorts have no description, and what is said in them can't be read.
- *  TikTok gives both, so look for the creator's copy there. */
+/** Many Shorts have no description, what is said in them can't be read, and
+ *  YouTube sometimes refuses our server altogether. TikTok gives caption and
+ *  speech, so look for the creator's copy there. */
 async function extractYouTubeOrCopy(url: string, deadline: Deadline, hops: number): Promise<ImportSource> {
-  const { source, ...video } = await extractYouTube(url, deadline);
+  let video: YouTubeVideo;
+  let refused: ImportFailure | null = null;
+  try {
+    video = await extractYouTube(url, deadline);
+  } catch (error) {
+    if (!(error instanceof ImportFailure) || error.reason !== "blocked" || hops >= MAX_HOPS) throw error;
+    const known = await fetchYouTubeTitle(url, deadline);
+    if (!known) throw error;
+    video = known;
+    refused = error;
+  }
+  const { source } = video;
   if (textLength(source) >= MIN_CONTENT_LENGTH || hops >= MAX_HOPS) return source;
 
   const title = video.title.replace(/#\S+/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -220,7 +232,7 @@ async function extractYouTubeOrCopy(url: string, deadline: Deadline, hops: numbe
       return {
         ...tikTok,
         imageUrl: tikTok.imageUrl ?? source.imageUrl,
-        note: `The YouTube video has no recipe in its description, so this came from ${tikTok.sourceName}. Check that it's the same recipe.`,
+        note: `${refused ? "YouTube wouldn't let the app read that video" : "The YouTube video has no recipe in its description"}, so this came from ${tikTok.sourceName}. Check that it's the same recipe.`,
       };
     } catch (error) {
       // What went wrong with the copy isn't about the link the user gave
@@ -228,6 +240,7 @@ async function extractYouTubeOrCopy(url: string, deadline: Deadline, hops: numbe
       detail = `TikTok copy: ${error.reason}`;
     }
   }
+  if (refused) throw new ImportFailure("blocked", `${refused.detail}; ${detail}`);
   throw new ImportFailure("no_recipe", `only ${textLength(source)} chars of text; ${detail}`);
 }
 
