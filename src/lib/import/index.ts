@@ -28,9 +28,9 @@ export interface ImportSource {
 export const IMPORT_BUDGET_MS = 57_000;
 export const EXTRACT_BUDGET_MS = 15_000;
 
-/** Visible page text sent when a site has no Recipe JSON-LD. Text, not
- *  HTML, so 60k covers far more of the page than the old HTML cut did. */
-const PAGE_TEXT_LIMIT = 60_000;
+/** Most text from a web page sent to Claude, whether structured data or
+ *  visible page text (tags removed, so 60k covers a long page). */
+const SECTION_TEXT_LIMIT = 60_000;
 const MIN_PAGE_TEXT = 200;
 
 /** A recipe web page: its Recipe JSON-LD when present, else its text */
@@ -45,16 +45,21 @@ async function extractWeb(url: string, deadline: Deadline): Promise<ImportSource
   };
 
   if (ld) {
-    return {
-      ...base,
-      sections: [{ label: "STRUCTURED DATA", text: JSON.stringify(ld.recipe) }],
-      expectedIngredientCount: ld.ingredientCount,
-    };
+    const structured = JSON.stringify(ld.recipe);
+    if (structured.length <= SECTION_TEXT_LIMIT) {
+      return {
+        ...base,
+        sections: [{ label: "STRUCTURED DATA", text: structured }],
+        expectedIngredientCount: ld.ingredientCount,
+      };
+    }
+    // Cutting JSON partway would hand Claude broken data; read the page instead
+    console.warn(`[import] structured data is ${structured.length} chars, using page text`);
   }
 
   const text = htmlToText(page.text);
   if (text.length < MIN_PAGE_TEXT) throw new ImportFailure("no_recipe", `page text only ${text.length} chars`);
-  return { ...base, sections: [{ label: "PAGE TEXT", text: text.slice(0, PAGE_TEXT_LIMIT) }] };
+  return { ...base, sections: [{ label: "PAGE TEXT", text: text.slice(0, SECTION_TEXT_LIMIT) }] };
 }
 
 // ── Sources that point somewhere else ──

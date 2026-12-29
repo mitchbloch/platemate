@@ -35,6 +35,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 ## Key Files
 - `src/lib/types.ts` — All domain types, nutrition thresholds
 - `src/lib/models.ts` — The Claude model ids, in one place (a test fails if one is written anywhere else)
+- `src/lib/aiQuota.ts` — Daily limits on Claude calls: every import and generation route calls `consumeAiQuota` first. Limits live in the `consume_ai_quota` RPC (migration 020), per user and for all users, over a rolling 24 h
 - `src/lib/recipeParser.ts` — `ImportSource` (sections + images) → one Claude call → validated ParsedRecipe; single system prompt for every input
 - `src/lib/import/` — Source extraction (Phase 9): `platforms.ts` (client-safe source detection, tracking strip, URL/credit helpers), `failure.ts` (`ImportFailure`, `importErrorResult` for both routes, `[import]` log line — no imports, because the parser is reachable from client bundles), `fetchPage.ts` (SSRF-checked fetch per redirect hop, deadline, block detection; Node-only), `text.ts`, `jsonLd.ts` (Recipe + Pinterest SocialMediaPosting), `tiktok.ts`, `youtube.ts`, `index.ts` (`extractImportSource`, time budgets)
 - `src/lib/imageInput.ts` — Server-side base64 image validation + limits shared by generation photos and import screenshots
@@ -63,7 +64,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — Aggregated weekly nutrition with color-coded flags
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 020 daily limits on Claude calls)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)

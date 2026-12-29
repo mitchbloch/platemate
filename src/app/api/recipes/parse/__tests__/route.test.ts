@@ -5,10 +5,12 @@ import type { ImportSource } from "@/lib/import";
 const state = vi.hoisted(() => ({
   extract: null as null | ((url: string) => Promise<unknown>),
   parse: null as null | ((source: unknown) => Promise<unknown>),
+  quota: null as null | ((kind: string) => Promise<string | null>),
 }));
 
 vi.mock("@/lib/import", () => ({ IMPORT_BUDGET_MS: 57_000, EXTRACT_BUDGET_MS: 15_000, extractImportSource: (url: string) => state.extract!(url) }));
 vi.mock("@/lib/recipeParser", () => ({ parseRecipe: (source: unknown) => state.parse!(source) }));
+vi.mock("@/lib/aiQuota", () => ({ consumeAiQuota: (kind: string) => state.quota!(kind) }));
 
 import { POST } from "../route";
 import { ImportFailure } from "@/lib/import/failure";
@@ -29,6 +31,7 @@ let info: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   state.extract = async () => extracted;
   state.parse = async () => ({ title: "Kebabs" });
+  state.quota = async () => null;
   info = vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -75,6 +78,34 @@ describe("POST /api/recipes/parse", () => {
     expect(JSON.parse(info.mock.calls[0][1] as string)).toMatchObject({ source: "tiktok", stage: "parse" });
   });
 
+  it("counts the import before fetching anything or calling Claude", async () => {
+    const order: string[] = [];
+    state.quota = async (kind) => { order.push(`quota:${kind}`); return null; };
+    state.extract = async () => { order.push("extract"); return extracted; };
+    state.parse = async () => { order.push("parse"); return { title: "Kebabs" }; };
+    await post({ url: "https://example.com/r" });
+    expect(order).toEqual(["quota:import", "extract", "parse"]);
+  });
+
+  it("returns 429 at the daily limit without fetching or calling Claude", async () => {
+    state.quota = async () => "You've reached today's import limit — try again tomorrow";
+    state.extract = vi.fn();
+    state.parse = vi.fn();
+    const res = await post({ url: "https://example.com/r" });
+    expect(res.status).toBe(429);
+    // No canPaste: pasting the text instead would hit the same limit
+    expect(await res.json()).toEqual({ error: "You've reached today's import limit — try again tomorrow", reason: "rate_limited" });
+    expect(state.extract).not.toHaveBeenCalled();
+    expect(state.parse).not.toHaveBeenCalled();
+  });
+
+  it("doesn't import when the limit can't be checked", async () => {
+    state.quota = async () => { throw new Error("Couldn't check your daily limit — try again in a minute"); };
+    state.extract = vi.fn();
+    expect((await post({ url: "https://example.com/r" })).status).toBe(500);
+    expect(state.extract).not.toHaveBeenCalled();
+  });
+
   it("returns 500 for unexpected errors", async () => {
     state.parse = async () => {
       throw new Error("Claude declined to process this content");
@@ -89,9 +120,11 @@ describe("POST /api/recipes/parse", () => {
     [{}, "Missing required field: url"],
     [{ url: 42 }, "Missing required field: url"],
     [{ url: "not a url" }, "Invalid URL format"],
-  ])("rejects bad input %j with 400", async (body, error) => {
+  ])("rejects bad input %j with 400, without counting it", async (body, error) => {
+    state.quota = vi.fn();
     const res = await post(body);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error });
+    expect(state.quota).not.toHaveBeenCalled();
   });
 });

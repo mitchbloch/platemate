@@ -9,13 +9,22 @@ const state = {
   created: [] as string[],
   appended: [] as unknown[],
   lastRequest: null as Record<string, unknown> | null,
-  turnsToday: 0,
+  lastOptions: null as { timeout: number; signal: AbortSignal; maxRetries: number } | null,
+  quotaKinds: [] as string[],
+  quota: null as string | Error | null,
   appendThrows: null as Error | null,
 };
 
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class {
-    messages = { create: async (req: Record<string, unknown>) => { state.lastRequest = req; return state.claude; } };
+    messages = { create: async (req: Record<string, unknown>, options: typeof state.lastOptions) => { state.lastRequest = req; state.lastOptions = options; return state.claude; } };
+  },
+}));
+vi.mock("@/lib/aiQuota", () => ({
+  consumeAiQuota: async (kind: string) => {
+    state.quotaKinds.push(kind);
+    if (state.quota instanceof Error) throw state.quota;
+    return state.quota;
   },
 }));
 vi.mock("@/lib/recipes", () => ({ listRecipes: async () => [{ id: "a", title: "Chicken Tacos", mealType: "dinner", ingredients: [] }] }));
@@ -25,7 +34,6 @@ vi.mock("@/lib/recipeGenerations", () => ({
   GenerationConflictError: class extends Error { constructor() { super("Someone else just added to this chat — reload to see it"); } },
   listActiveGenerations: async () => [],
   getGeneration: async () => state.generation,
-  countHouseholdTurnsSince: async () => state.turnsToday,
   createGeneration: async (msg: string) => { state.created.push(msg); return { ...base(), id: "g-new" }; },
   appendTurn: async (gen: { id: string }, turn: unknown, draft: unknown) => {
     if (state.appendThrows) throw state.appendThrows;
@@ -49,7 +57,9 @@ describe("POST /api/generate", () => {
     state.created = [];
     state.appended = [];
     state.lastRequest = null;
-    state.turnsToday = 0;
+    state.lastOptions = null;
+    state.quotaKinds = [];
+    state.quota = null;
     state.appendThrows = null;
     state.claude = { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ reply: "Sure", options: [{ title: "A", summary: "a" }], recipe: null, libraryMatches: [{ recipeId: "a", reason: "fits" }], seenIngredients: [] }) }] };
   });
@@ -99,10 +109,42 @@ describe("POST /api/generate", () => {
     expect((await post({ generationId: "g1", message: "x" })).status).toBe(409);
   });
 
-  it("429s once the household has used its daily budget, before calling Claude", async () => {
-    state.turnsToday = 100;
-    expect((await post({ message: "x" })).status).toBe(429);
+  it("429s at the daily limit, before calling Claude", async () => {
+    state.quota = "You've reached today's limit for recipe generation — try again tomorrow";
+    const res = await post({ message: "x" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: state.quota, reason: "rate_limited" });
     expect(state.lastRequest).toBeNull();
+    expect(state.created).toEqual([]);
+  });
+
+  it("doesn't call Claude when the limit can't be checked", async () => {
+    state.quota = new Error("Couldn't check your daily limit");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post({ message: "x" })).status).toBe(500);
+    expect(state.lastRequest).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("counts a turn that Claude refuses, though nothing is saved", async () => {
+    state.claude = { stop_reason: "refusal", content: [] };
+    await post({ message: "x" });
+    expect(state.quotaKinds).toEqual(["generate"]);
+    expect(state.appended).toEqual([]);
+  });
+
+  it("doesn't count requests rejected before Claude is needed", async () => {
+    await post({ message: "" });
+    await post({ generationId: "missing", message: "x" });
+    expect(state.quotaKinds).toEqual([]);
+  });
+
+  it("makes one attempt that ends before Vercel stops the function", async () => {
+    await post({ message: "x" });
+    expect(state.lastOptions!.maxRetries).toBe(0);
+    expect(state.lastOptions!.timeout).toBeGreaterThan(50_000);
+    expect(state.lastOptions!.timeout).toBeLessThanOrEqual(55_000);
+    expect(state.lastOptions!.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("409s (not 500) when a partner appended to the same chat first", async () => {
