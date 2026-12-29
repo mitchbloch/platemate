@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/apiFetch";
 import { MAX_RATING, type RecipeRatings } from "@/lib/ratings";
+import AverageRating from "./AverageRating";
 
 const STARS = Array.from({ length: MAX_RATING }, (_, i) => i + 1);
 
@@ -15,40 +16,57 @@ export default function RecipeRating({ recipeId, ratings }: { recipeId: string; 
   const router = useRouter();
   const [mine, setMine] = useState(ratings.mine);
   const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
   const wanted = useRef(ratings.mine);
-  const saved = useRef(ratings.mine);
-  const saving = useRef(false);
+  const savingRef = useRef(false);
+
+  // A refresh brought newer data: rated on another device, or a save whose
+  // response was lost. While saving, our own refresh will follow.
+  const [seen, setSeen] = useState(ratings);
+  if (ratings !== seen) {
+    setSeen(ratings);
+    if (!saving && ratings.mine !== mine) {
+      setMine(ratings.mine);
+      setFailed(false);
+    }
+  }
 
   async function rate(stars: number) {
-    const next = stars === wanted.current ? null : stars;
+    // `mine` hasn't re-rendered yet if this is the second of two quick taps
+    const current = savingRef.current ? wanted.current : mine;
+    const next = stars === current ? null : stars;
     wanted.current = next;
     setMine(next);
     setFailed(false);
-    if (saving.current) return; // the loop below picks up the newer value
+    if (savingRef.current) return; // the loop below picks up the newer value
 
     // One request at a time, so quick taps can't be saved out of order
-    saving.current = true;
-    while (wanted.current !== saved.current) {
+    savingRef.current = true;
+    setSaving(true);
+    let saved = mine;
+    while (wanted.current !== saved) {
       const target = wanted.current;
       const { ok } = await apiFetch(`/api/recipes/${recipeId}/rating`, {
         method: target === null ? "DELETE" : "PUT",
         body: target === null ? undefined : { rating: target },
+        keepalive: true,
       });
       if (ok) {
-        saved.current = target;
+        saved = target;
       } else if (wanted.current === target) {
-        wanted.current = saved.current;
-        setMine(saved.current);
+        wanted.current = saved;
+        setMine(saved);
         setFailed(true);
       }
     }
-    saving.current = false;
+    savingRef.current = false;
+    setSaving(false);
     // The library and plan must not show the old average from the cache
     router.refresh();
   }
 
   return (
-    <div className="mb-6">
+    <div className="mb-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <div role="group" aria-label="Your rating" className="-ml-2 flex">
           {STARS.map((n) => (
@@ -57,19 +75,19 @@ export default function RecipeRating({ recipeId, ratings }: { recipeId: string; 
               type="button"
               onClick={() => rate(n)}
               aria-pressed={mine === n}
-              aria-label={mine === n ? `Clear your rating of ${plural(n)}` : `Rate ${plural(n)}`}
+              aria-label={plural(n)}
               className={`flex h-11 w-11 items-center justify-center rounded-lg text-2xl leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                mine !== null && n <= mine ? "text-gold" : "text-border hover:text-gold"
+                mine !== null && n <= mine ? "text-gold" : "text-text-secondary hover:text-gold"
               }`}
             >
-              <span aria-hidden="true">★</span>
+              <span aria-hidden="true">{mine !== null && n <= mine ? "★" : "☆"}</span>
             </button>
           ))}
         </div>
         {mine === null && <span className="text-sm text-text-muted">Tap to rate</span>}
         {ratings.others.map(({ userId, name, rating }) => (
           <span key={userId} className="text-sm text-text-muted">
-            {name}: <span className="font-medium text-gold" aria-label={plural(rating)}>★ {rating}</span>
+            {name}: <AverageRating average={rating} />
           </span>
         ))}
       </div>

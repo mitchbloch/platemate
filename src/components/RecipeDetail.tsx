@@ -142,8 +142,7 @@ export default function RecipeDetail({
         </div>
       </div>
 
-      <RecipeRating recipeId={recipe.id} ratings={ratings} />
-      <RecipeContent recipe={recipe} />
+      <RecipeContent recipe={recipe} rating={<RecipeRating recipeId={recipe.id} ratings={ratings} />} />
     </div>
   );
 }

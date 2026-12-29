@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SharedRecipe } from "@/lib/types";
 import { CUISINE_LABELS, DIETARY_FLAG_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import NutritionBadge from "./NutritionBadge";
@@ -7,12 +8,13 @@ type RecipeLike = SharedRecipe["recipe"];
 /** The read-only body of a recipe: meta chips, nutrition, ingredients,
  *  instructions, source link. Shared by the detail page and the public
  *  share page so the two can't drift. */
-export default function RecipeContent({ recipe: r }: { recipe: RecipeLike }) {
+export default function RecipeContent({ recipe: r, rating }: { recipe: RecipeLike; rating?: ReactNode }) {
   const totalTime = r.totalTimeMinutes ?? 0;
   return (
     <>
       <div className="mb-6">
         <h1 className="mb-2 font-display text-3xl font-semibold tracking-tight text-text">{r.title}</h1>
+        {rating}
         {r.description && <p className="mb-3 text-text-secondary">{r.description}</p>}
         <div className="flex flex-wrap gap-2 text-sm text-text-muted">
           {r.sourceName && <span>{r.sourceName}</span>}

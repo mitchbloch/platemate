@@ -10,9 +10,9 @@ import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
 import { suggestRecipes } from "@/lib/recommendations";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
-import { matchesRatingFilter, parseRatingFilter, type RatingAverages } from "@/lib/ratings";
+import { matchesRatingFilter, RATING_FILTERS, parseRatingFilter, type RatingAverages } from "@/lib/ratings";
 import AverageRating from "./AverageRating";
-import RatingFilterSelect from "./RatingFilterSelect";
+import FilterSelect from "./FilterSelect";
 import RecipeSearchInput from "./RecipeSearchInput";
 import NutritionBadge from "./NutritionBadge";
 import WeeklyNutritionSummary from "./WeeklyNutritionSummary";
@@ -29,6 +29,9 @@ interface WeeklyPlannerProps {
   lastCookedDates: Record<string, string>;
   ratings: RatingAverages;
 }
+
+const CUISINE_FILTERS = [["all", "All Cuisines"], ...Object.entries(CUISINE_LABELS)] as [CuisineType | "all", string][];
+const MEAL_TYPE_FILTERS = [["all", "All Types"], ...Object.entries(MEAL_TYPE_LABELS)] as [MealType | "all", string][];
 
 export default function WeeklyPlanner({
   initialRecipes,
@@ -468,29 +471,9 @@ export default function WeeklyPlanner({
 
               {/* Filters */}
               <div className="mb-4 flex flex-wrap gap-2">
-                <select
-                  value={filterCuisine}
-                  onChange={(e) => setFilterCuisine(e.target.value as CuisineType | "all")}
-                  aria-label="Filter by cuisine"
-                  className="min-h-11 rounded-lg border border-border bg-surface px-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-                >
-                  <option value="all">All Cuisines</option>
-                  {Object.entries(CUISINE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
-                  ))}
-                </select>
-                <select
-                  value={filterMealType}
-                  onChange={(e) => setFilterMealType(e.target.value as MealType | "all")}
-                  aria-label="Filter by meal type"
-                  className="min-h-11 rounded-lg border border-border bg-surface px-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-                >
-                  <option value="all">All Types</option>
-                  {Object.entries(MEAL_TYPE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
-                  ))}
-                </select>
-                <RatingFilterSelect value={filterRating} onChange={setFilterRating} />
+                <FilterSelect label="Filter by cuisine" value={filterCuisine} options={CUISINE_FILTERS} onChange={setFilterCuisine} />
+                <FilterSelect label="Filter by meal type" value={filterMealType} options={MEAL_TYPE_FILTERS} onChange={setFilterMealType} />
+                <FilterSelect label="Filter by rating" value={filterRating} options={RATING_FILTERS} onChange={setFilterRating} />
               </div>
 
               {/* Suggestions Banner */}

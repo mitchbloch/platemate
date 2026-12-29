@@ -127,6 +127,23 @@ export async function regenerateInviteCode(householdId: string): Promise<string>
 
 // ── Members ──
 
+/** Display names by user id. People without one are left out, and so is
+ *  everyone if the lookup fails: a missing name only costs a label. */
+export async function getDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data: profiles } = await supabase
+    .from("user_profiles")
+    .select("id, display_name")
+    .in("id", userIds);
+
+  const names = new Map<string, string>();
+  for (const p of profiles ?? []) {
+    if (p.display_name) names.set(p.id, p.display_name);
+  }
+  return names;
+}
+
 export async function getHouseholdMembers(householdId: string): Promise<HouseholdMember[]> {
   const supabase = await createClient();
   const { data: memberData, error: memberError } = await supabase
@@ -140,16 +157,7 @@ export async function getHouseholdMembers(householdId: string): Promise<Househol
   if (members.length === 0) return [];
 
   // Fetch display names from user_profiles
-  const userIds = members.map((m) => m.user_id);
-  const { data: profiles } = await supabase
-    .from("user_profiles")
-    .select("id, display_name")
-    .in("id", userIds);
-
-  const nameMap = new Map<string, string>();
-  for (const p of profiles ?? []) {
-    if (p.display_name) nameMap.set(p.id, p.display_name);
-  }
+  const nameMap = await getDisplayNames(members.map((m) => m.user_id));
 
   return members.map((row) =>
     rowToMember({ ...row, display_name: nameMap.get(row.user_id) ?? null })

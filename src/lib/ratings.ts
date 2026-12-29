@@ -34,16 +34,17 @@ export function formatRating(average: number): string {
 
 // ── Filter and sort ──
 
-export const RATING_FILTER_LABELS = {
-  all: "Any rating",
-  "4": "4+ stars",
-  "3": "3+ stars",
-  none: "Not rated",
-} as const;
-export type RatingFilter = keyof typeof RATING_FILTER_LABELS;
+/** In menu order. */
+export const RATING_FILTERS = [
+  ["all", "Any rating"],
+  ["4", "4+ stars"],
+  ["3", "3+ stars"],
+  ["none", "Not rated"],
+] as const;
+export type RatingFilter = (typeof RATING_FILTERS)[number][0];
 
 export function parseRatingFilter(value: string | null): RatingFilter {
-  return value !== null && Object.hasOwn(RATING_FILTER_LABELS, value) ? (value as RatingFilter) : "all";
+  return RATING_FILTERS.find(([key]) => key === value)?.[0] ?? "all";
 }
 
 export function matchesRatingFilter(average: number | undefined, filter: RatingFilter): boolean {
@@ -52,8 +53,8 @@ export function matchesRatingFilter(average: number | undefined, filter: RatingF
   return average !== undefined && average >= Number(filter);
 }
 
-export const RECIPE_SORT_LABELS = { newest: "Newest", rating: "Highest rated" } as const;
-export type RecipeSort = keyof typeof RECIPE_SORT_LABELS;
+export const RECIPE_SORTS = [["newest", "Newest"], ["rating", "Highest rated"]] as const;
+export type RecipeSort = (typeof RECIPE_SORTS)[number][0];
 
 export function parseRecipeSort(value: string | null): RecipeSort {
   return value === "rating" ? "rating" : "newest";

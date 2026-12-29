@@ -1,3 +1,4 @@
+import { getDisplayNames } from "./household";
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId, getUser } from "./supabase/auth";
 import { averageRatings, type RatingAverages, type RecipeRatings } from "./ratings";
@@ -27,19 +28,12 @@ export async function getRecipeRatings(recipeId: string): Promise<RecipeRatings>
   if (error) throw error;
 
   const rows = data ?? [];
-  const otherIds = rows.map((r) => r.user_id as string).filter((id) => id !== userId);
-  const names = new Map<string, string>();
-  if (otherIds.length > 0) {
-    // A missing name only costs the label, so its error isn't fatal
-    const { data: profiles } = await supabase.from("user_profiles").select("id, display_name").in("id", otherIds);
-    for (const p of profiles ?? []) if (p.display_name) names.set(p.id, p.display_name);
-  }
+  const others = rows.filter((r) => r.user_id !== userId);
+  const names = await getDisplayNames(others.map((r) => r.user_id));
 
   return {
     mine: rows.find((r) => r.user_id === userId)?.rating ?? null,
-    others: rows
-      .filter((r) => r.user_id !== userId)
-      .map((r) => ({ userId: r.user_id, name: names.get(r.user_id) ?? "Partner", rating: r.rating })),
+    others: others.map((r) => ({ userId: r.user_id, name: names.get(r.user_id) ?? "Partner", rating: r.rating })),
   };
 }
 

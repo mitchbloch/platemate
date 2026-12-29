@@ -6,9 +6,9 @@ import { readUrlParam, useUrlMirror } from "@/hooks/useUrlMirror";
 import type { Recipe } from "@/lib/types";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
 import {
-  matchesRatingFilter, parseRatingFilter, parseRecipeSort, RECIPE_SORT_LABELS, sortRecipes, type RatingAverages,
+  matchesRatingFilter, parseRatingFilter, parseRecipeSort, RATING_FILTERS, RECIPE_SORTS, sortRecipes, type RatingAverages,
 } from "@/lib/ratings";
-import RatingFilterSelect from "./RatingFilterSelect";
+import FilterSelect from "./FilterSelect";
 import RecipeCard from "./RecipeCard";
 import RecipeSearchInput from "./RecipeSearchInput";
 
@@ -65,23 +65,16 @@ export default function RecipeLibrary({ recipes, ratings }: { recipes: Recipe[];
           filtered={ratingFilter !== "all"}
         />
         <div className="flex flex-wrap gap-2">
-          <RatingFilterSelect value={ratingFilter} onChange={setRatingFilter} />
-          <select
-            value={sort}
-            onChange={(e) => setSort(parseRecipeSort(e.target.value))}
-            aria-label="Sort recipes"
-            className="min-h-11 rounded-lg border border-border bg-surface px-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-          >
-            {Object.entries(RECIPE_SORT_LABELS).map(([val, label]) => (
-              <option key={val} value={val}>{label}</option>
-            ))}
-          </select>
+          <FilterSelect label="Filter by rating" value={ratingFilter} options={RATING_FILTERS} onChange={setRatingFilter} />
+          <FilterSelect label="Sort recipes" value={sort} options={RECIPE_SORTS} onChange={setSort} />
         </div>
       </div>
 
       {visible.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-border p-12 text-center">
-          <p className="mb-2 text-text-secondary">{query.trim() ? <>No recipes match &ldquo;{query}&rdquo;.</> : "No recipes match that rating."}</p>
+          <p className="mb-2 text-text-secondary">
+            {query.trim() ? <>No recipes match &ldquo;{query}&rdquo;{ratingFilter !== "all" && " with that rating"}.</> : "No recipes match that rating."}
+          </p>
           <button
             type="button"
             onClick={showAll}
