@@ -35,20 +35,22 @@ const recipes = [
   recipe("3", "Pad Thai", { cuisine: "asian", ingredients: [{ name: "chicken breast", quantity: 1, unit: "lb", preparation: null, category: "meat", raw: "" }] }),
 ];
 
+const ratings = { "2": 4.5, "3": 3 };
+
 describe("RecipeLibrary", () => {
   beforeEach(() => {
     setUrl("/recipes");
   });
 
   it("shows every recipe with no query", () => {
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     expect(screen.getAllByRole("link")).toHaveLength(3);
     expect(screen.getByText("3 recipes")).toBeInTheDocument();
   });
 
   it("filters by title, ingredient and tag as you type", async () => {
     const user = userEvent.setup();
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     const box = screen.getByLabelText("Search recipes");
 
     await user.type(box, "chicken");
@@ -66,7 +68,7 @@ describe("RecipeLibrary", () => {
 
   it("offers a clear action when nothing matches", async () => {
     const user = userEvent.setup();
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     await user.type(screen.getByLabelText("Search recipes"), "pizza");
     expect(screen.getByText(/No recipes match/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show all recipes" }));
@@ -75,7 +77,7 @@ describe("RecipeLibrary", () => {
 
   it("mirrors the query into the URL (debounced) without a router navigation", async () => {
     const user = userEvent.setup();
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     await user.type(screen.getByLabelText("Search recipes"), "taco");
     await waitFor(() => expect(window.location.search).toBe("?q=taco"));
     await user.clear(screen.getByLabelText("Search recipes"));
@@ -86,19 +88,19 @@ describe("RecipeLibrary", () => {
     // Regression: the URL mirror used to echo an older query back into the
     // input, deleting keystrokes typed after the debounce fired.
     const user = userEvent.setup();
-    const { rerender } = render(<RecipeLibrary recipes={recipes} />);
+    const { rerender } = render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     const box = screen.getByLabelText("Search recipes");
     await user.type(box, "tac");
     await waitFor(() => expect(window.location.search).toBe("?q=tac"));
     await user.type(box, "os");
-    rerender(<RecipeLibrary recipes={recipes} />); // router re-render with the older ?q=tac still in the URL
+    rerender(<RecipeLibrary recipes={recipes} ratings={ratings} />); // router re-render with the older ?q=tac still in the URL
     expect(box).toHaveValue("tacos");
     await waitFor(() => expect(window.location.search).toBe("?q=tacos"));
     expect(box).toHaveValue("tacos");
   });
 
   it("adopts the URL's query only on browser back/forward", async () => {
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     expect(screen.getAllByRole("link")).toHaveLength(3);
     setUrl("/recipes?q=taco");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -112,8 +114,60 @@ describe("RecipeLibrary", () => {
 
   it("starts from the query in the URL", () => {
     setUrl("/recipes?q=lentil");
-    render(<RecipeLibrary recipes={recipes} />);
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
     expect(screen.getByLabelText("Search recipes")).toHaveValue("lentil");
     expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  const titles = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+
+  it("shows the household average on rated cards only", () => {
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
+    expect(screen.getByText("Rated 4.5 out of 5")).toBeInTheDocument();
+    expect(screen.getAllByText(/out of 5/)).toHaveLength(2);
+  });
+
+  it("filters by rating, together with the search, and mirrors it into the URL", async () => {
+    const user = userEvent.setup();
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
+    const filter = screen.getByLabelText("Filter by rating");
+    await user.selectOptions(filter, "4+ stars");
+    expect(titles()).toEqual(["Lentil Soup"]);
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe("?rating=4"));
+    await user.selectOptions(filter, "3+ stars");
+    expect(titles()).toEqual(["Lentil Soup", "Pad Thai"]);
+    await user.type(screen.getByLabelText("Search recipes"), "thai");
+    expect(titles()).toEqual(["Pad Thai"]);
+    await user.clear(screen.getByLabelText("Search recipes"));
+    await user.selectOptions(filter, "Not rated");
+    expect(titles()).toEqual(["Chicken Tacos"]);
+  });
+
+  it("sorts by rating, keeping unrated recipes last", async () => {
+    const user = userEvent.setup();
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
+    await user.selectOptions(screen.getByLabelText("Sort recipes"), "Highest rated");
+    expect(titles()).toEqual(["Lentil Soup", "Pad Thai", "Chicken Tacos"]);
+    await waitFor(() => expect(window.location.search).toBe("?sort=rating"));
+  });
+
+  it("restores filter and sort from the URL, ignoring junk", () => {
+    setUrl("/recipes?rating=3&sort=rating");
+    const { unmount } = render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
+    expect(titles()).toEqual(["Lentil Soup", "Pad Thai"]);
+    unmount();
+    setUrl("/recipes?rating=toString&sort=x");
+    render(<RecipeLibrary recipes={recipes} ratings={ratings} />);
+    expect(titles()).toHaveLength(3);
+  });
+
+  it("explains an empty rating filter and clears it", async () => {
+    const user = userEvent.setup();
+    render(<RecipeLibrary recipes={recipes} ratings={{}} />);
+    await user.selectOptions(screen.getByLabelText("Filter by rating"), "4+ stars");
+    expect(screen.getByText("No recipes match that rating.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all recipes" }));
+    expect(titles()).toHaveLength(3);
   });
 });

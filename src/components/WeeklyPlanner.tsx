@@ -10,6 +10,9 @@ import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
 import { suggestRecipes } from "@/lib/recommendations";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
+import { matchesRatingFilter, RATING_FILTERS, parseRatingFilter, type RatingAverages } from "@/lib/ratings";
+import AverageRating from "./AverageRating";
+import FilterSelect from "./FilterSelect";
 import RecipeSearchInput from "./RecipeSearchInput";
 import NutritionBadge from "./NutritionBadge";
 import WeeklyNutritionSummary from "./WeeklyNutritionSummary";
@@ -24,7 +27,11 @@ interface WeeklyPlannerProps {
   /** This week, as the server sees it. */
   currentWeekStart: string;
   lastCookedDates: Record<string, string>;
+  ratings: RatingAverages;
 }
+
+const CUISINE_FILTERS = [["all", "All Cuisines"], ...Object.entries(CUISINE_LABELS)] as [CuisineType | "all", string][];
+const MEAL_TYPE_FILTERS = [["all", "All Types"], ...Object.entries(MEAL_TYPE_LABELS)] as [MealType | "all", string][];
 
 export default function WeeklyPlanner({
   initialRecipes,
@@ -33,6 +40,7 @@ export default function WeeklyPlanner({
   initialWeekStart,
   currentWeekStart,
   lastCookedDates: initialLastCookedDates,
+  ratings,
 }: WeeklyPlannerProps) {
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [plan, setPlan] = useState<MealPlan | null>(initialPlan);
@@ -56,6 +64,7 @@ export default function WeeklyPlanner({
   const [filterMealType, setFilterMealType] = useState<MealType | "all">(
     MEAL_TYPES.includes(urlType as MealType) ? (urlType as MealType) : "all",
   );
+  const [filterRating, setFilterRating] = useState(parseRatingFilter(searchParams.get("rating")));
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") ?? "");
 
   const pickerParams = {
@@ -63,6 +72,7 @@ export default function WeeklyPlanner({
     q: showPicker ? searchQuery : "",
     cuisine: showPicker && filterCuisine !== "all" ? filterCuisine : "",
     type: showPicker && filterMealType !== "all" ? filterMealType : "",
+    rating: showPicker && filterRating !== "all" ? filterRating : "",
   };
   useUrlMirror(pickerParams);
 
@@ -110,10 +120,11 @@ export default function WeeklyPlanner({
     return suggestions.filter((s) => {
       if (filterCuisine !== "all" && s.recipe.cuisine !== filterCuisine) return false;
       if (filterMealType !== "all" && s.recipe.mealType !== filterMealType) return false;
+      if (!matchesRatingFilter(ratings[s.recipe.id], filterRating)) return false;
       return matchesRecipeQuery(s.recipe, searchQuery);
     });
-  }, [suggestions, filterCuisine, filterMealType, searchQuery]);
-  const isFiltering = filterCuisine !== "all" || filterMealType !== "all" || searchQuery.trim() !== "";
+  }, [suggestions, filterCuisine, filterMealType, filterRating, ratings, searchQuery]);
+  const isFiltering = filterCuisine !== "all" || filterMealType !== "all" || filterRating !== "all" || searchQuery.trim() !== "";
 
   // Top suggestions for the banner
   const topSuggestions = suggestions.slice(0, 3);
@@ -454,33 +465,15 @@ export default function WeeklyPlanner({
                   onChange={setSearchQuery}
                   resultCount={filteredRecipes.length}
                   totalCount={recipes.length}
+                  filtered={isFiltering}
                 />
               </div>
 
               {/* Filters */}
               <div className="mb-4 flex flex-wrap gap-2">
-                <select
-                  value={filterCuisine}
-                  onChange={(e) => setFilterCuisine(e.target.value as CuisineType | "all")}
-                  aria-label="Filter by cuisine"
-                  className="min-h-11 rounded-lg border border-border bg-surface px-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-                >
-                  <option value="all">All Cuisines</option>
-                  {Object.entries(CUISINE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
-                  ))}
-                </select>
-                <select
-                  value={filterMealType}
-                  onChange={(e) => setFilterMealType(e.target.value as MealType | "all")}
-                  aria-label="Filter by meal type"
-                  className="min-h-11 rounded-lg border border-border bg-surface px-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-                >
-                  <option value="all">All Types</option>
-                  {Object.entries(MEAL_TYPE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
-                  ))}
-                </select>
+                <FilterSelect label="Filter by cuisine" value={filterCuisine} options={CUISINE_FILTERS} onChange={setFilterCuisine} />
+                <FilterSelect label="Filter by meal type" value={filterMealType} options={MEAL_TYPE_FILTERS} onChange={setFilterMealType} />
+                <FilterSelect label="Filter by rating" value={filterRating} options={RATING_FILTERS} onChange={setFilterRating} />
               </div>
 
               {/* Suggestions Banner */}
@@ -553,7 +546,8 @@ export default function WeeklyPlanner({
                             <span className="truncate">{r.title}</span>
                             <span aria-hidden="true" className="shrink-0 text-text-muted group-hover:text-primary">&rsaquo;</span>
                           </Link>
-                          <div className="flex flex-wrap gap-1 mt-0.5">
+                          <div className="flex flex-wrap gap-1 mt-0.5 text-xs">
+                            <AverageRating average={ratings[r.id]} />
                             <span className="text-xs text-text-muted">
                               {CUISINE_LABELS[r.cuisine]}
                             </span>

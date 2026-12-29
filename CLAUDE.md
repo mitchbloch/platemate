@@ -48,6 +48,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/recipes.ts` — Supabase CRUD (snake_case ↔ camelCase conversion)
 - `src/lib/mealPlans.ts` — Meal plan DAL (CRUD, getWeekStart, joined recipe queries)
 - `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent batch logging, last-cooked dates)
+- `src/lib/ratings.ts` + `src/lib/recipeRatings.ts` — Star ratings: client-safe rules (average, filter, sort) and the DAL. One rating per person; cards and filters use the household average. `recipe_history.rating` is unused
 - `src/lib/recommendations.ts` — Suggestion engine (recency scoring + cuisine variety penalty)
 - `src/lib/ingredientMerge.ts` — Ingredient normalization, dedup, quantity merging (Phase 4); keys on `shoppingName` (Phase 8C)
 - `src/lib/shoppingName.ts` — Shopping-name prompt rules + normalizer shared by the parser and the backfill script
@@ -67,7 +68,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — Aggregated weekly nutrition with color-coded flags
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)
