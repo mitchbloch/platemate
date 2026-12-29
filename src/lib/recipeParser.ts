@@ -1,5 +1,6 @@
 import Anthropic, { APIConnectionTimeoutError, APIUserAbortError } from "@anthropic-ai/sdk";
-import type { ParsedRecipe, Ingredient, DietaryFlag } from "./types";
+import type { ParsedRecipe, Ingredient, DietaryFlag, NutritionInfo } from "./types";
+import { withNutrientFlags } from "./nutritionChecks";
 import {
   CUISINES,
   MEAL_TYPES,
@@ -21,6 +22,15 @@ let anthropicClient: Anthropic | null = null;
 function getAnthropic(): Anthropic {
   return (anthropicClient ??= new Anthropic());
 }
+
+const NUTRITION_KEYS = ["calories", "protein", "carbs", "fat", "saturatedFat", "cholesterol", "fiber", "sodium"] as const;
+
+export const NUTRITION_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: NUTRITION_KEYS,
+  properties: Object.fromEntries(NUTRITION_KEYS.map((key) => [key, { type: "number" }])),
+};
 
 /** JSON Schema enforced via structured outputs — the API guarantees the
  *  response parses and conforms, eliminating malformed-JSON failures. */
@@ -58,24 +68,10 @@ export const RECIPE_JSON_SCHEMA = {
       },
     },
     instructions: { type: "array", items: { type: "string" } },
-    nutrition: {
-      type: "object",
-      additionalProperties: false,
-      required: ["calories", "protein", "carbs", "fat", "saturatedFat", "cholesterol", "fiber", "sodium"],
-      properties: {
-        calories: { type: "number" },
-        protein: { type: "number" },
-        carbs: { type: "number" },
-        fat: { type: "number" },
-        saturatedFat: { type: "number" },
-        cholesterol: { type: "number" },
-        fiber: { type: "number" },
-        sodium: { type: "number" },
-      },
-    },
+    nutrition: NUTRITION_JSON_SCHEMA,
     dietaryFlags: {
       type: "array",
-      items: { type: "string", enum: ["vegetarian", "vegan", "gluten-free", "dairy-free", "nut-free", "shellfish-free", "low-sodium", "low-cholesterol"] },
+      items: { type: "string", enum: ["vegetarian", "vegan", "gluten-free", "dairy-free", "nut-free", "shellfish-free"] },
     },
     tags: { type: "array", items: { type: "string" } },
     imageUrl: { anyOf: [{ type: "string" }, { type: "null" }] },
@@ -93,13 +89,13 @@ const COMPLETENESS_RULES = `Extract the recipe in full, because a dropped ingred
 ${SHOPPING_NAME_RULES}`;
 
 
-const NUTRITION_GUIDELINES = `Nutrition estimation guidelines:
+export const NUTRITION_GUIDELINES = `Nutrition estimation guidelines:
 - Estimate per serving based on the ingredients and serving count
 - Be realistic — use typical portion sizes
 - cholesterol in mg, saturatedFat in g, sodium in mg, fiber in g
-- For cholesterol: eggs ~186mg each, shrimp ~170mg/3oz, chicken breast ~85mg/3oz, butter ~31mg/tbsp
+- For cholesterol: eggs ~186mg each, shrimp ~170mg/3oz, chicken breast ~85mg/3oz, butter ~31mg/tbsp`;
 
-For dietaryFlags: include any that apply — "vegetarian", "vegan", "gluten-free", "dairy-free", "nut-free", "shellfish-free", "low-sodium" (<=600mg/serving), "low-cholesterol" (<=60mg/serving). Only include flags that are clearly true based on the ingredients.
+const OTHER_FIELDS = `For dietaryFlags: include any that apply — "vegetarian", "vegan", "gluten-free", "dairy-free", "nut-free", "shellfish-free". Only include flags that are clearly true based on the ingredients.
 
 For isSlowCooker: true if the recipe uses a slow cooker, crock pot, or instant pot on slow cook mode.
 For sourceName: infer from the URL/page (e.g., "NYT Cooking", "Stealth Health", "Budget Bytes").
@@ -121,7 +117,18 @@ The content may be informal or incomplete. When it describes a recipe, infer rea
 
 ${COMPLETENESS_RULES}
 
-${NUTRITION_GUIDELINES}`;
+${NUTRITION_GUIDELINES}
+
+${OTHER_FIELDS}`;
+
+/** Claude's nutrition values as finite, non-negative numbers */
+export function coerceNutrition(data: unknown): NutritionInfo {
+  const n = data as Record<string, unknown> | null | undefined;
+  if (!n || typeof n !== "object" || typeof n.calories !== "number") {
+    throw new Error("Missing nutrition data");
+  }
+  return Object.fromEntries(NUTRITION_KEYS.map((key) => [key, asNumber(n[key], 0)])) as unknown as NutritionInfo;
+}
 
 /** Validate the shape of parsed JSON matches ParsedRecipe.
  *  Claude's output is untrusted: enums, numbers, and nested shapes are all
@@ -142,12 +149,20 @@ export function validateParsedRecipe(data: unknown): ParsedRecipe {
     throw new Error("Missing instructions");
   }
 
-  const nutrition = d.nutrition as Record<string, unknown> | null;
-  if (!nutrition || typeof nutrition !== "object" || typeof nutrition.calories !== "number") {
-    throw new Error("Missing nutrition data");
-  }
-
+  const nutrition = coerceNutrition(d.nutrition);
   const servings = asNumber(d.servings, 4);
+
+  const ingredients = (d.ingredients as Ingredient[]).map((ing) => ({
+    name: typeof ing.name === "string" ? ing.name : "",
+    quantity: typeof ing.quantity === "number" && Number.isFinite(ing.quantity) ? ing.quantity : null,
+    unit: asStringOrNull(ing.unit),
+    preparation: asStringOrNull(ing.preparation),
+    category: asEnum(ing.category, INGREDIENT_CATEGORIES, "other"),
+    raw: typeof ing.raw === "string" && ing.raw
+      ? ing.raw
+      : `${ing.quantity ?? ""} ${ing.unit ?? ""} ${ing.name ?? ""}`.trim(),
+    shoppingName: normalizeShoppingName(ing.shoppingName),
+  }));
 
   return {
     title: d.title,
@@ -160,31 +175,15 @@ export function validateParsedRecipe(data: unknown): ParsedRecipe {
     totalTimeMinutes: typeof d.totalTimeMinutes === "number" && Number.isFinite(d.totalTimeMinutes) && d.totalTimeMinutes > 0
       ? Math.round(d.totalTimeMinutes)
       : null,
-    ingredients: (d.ingredients as Ingredient[]).map((ing) => ({
-      name: typeof ing.name === "string" ? ing.name : "",
-      quantity: typeof ing.quantity === "number" && Number.isFinite(ing.quantity) ? ing.quantity : null,
-      unit: asStringOrNull(ing.unit),
-      preparation: asStringOrNull(ing.preparation),
-      category: asEnum(ing.category, INGREDIENT_CATEGORIES, "other"),
-      raw: typeof ing.raw === "string" && ing.raw
-        ? ing.raw
-        : `${ing.quantity ?? ""} ${ing.unit ?? ""} ${ing.name ?? ""}`.trim(),
-      shoppingName: normalizeShoppingName(ing.shoppingName),
-    })),
+    ingredients,
     instructions: (d.instructions as unknown[]).map(String),
-    nutrition: {
-      calories: asNumber(nutrition.calories, 0),
-      protein: asNumber(nutrition.protein, 0),
-      carbs: asNumber(nutrition.carbs, 0),
-      fat: asNumber(nutrition.fat, 0),
-      saturatedFat: asNumber(nutrition.saturatedFat, 0),
-      cholesterol: asNumber(nutrition.cholesterol, 0),
-      fiber: asNumber(nutrition.fiber, 0),
-      sodium: asNumber(nutrition.sodium, 0),
-    },
-    dietaryFlags: Array.isArray(d.dietaryFlags)
-      ? (d.dietaryFlags as unknown[]).filter((f): f is DietaryFlag => DIETARY_FLAGS.includes(f as DietaryFlag))
-      : [],
+    nutrition,
+    dietaryFlags: withNutrientFlags(
+      Array.isArray(d.dietaryFlags)
+        ? (d.dietaryFlags as unknown[]).filter((f): f is DietaryFlag => DIETARY_FLAGS.includes(f as DietaryFlag))
+        : [],
+      { nutrition, ingredients },
+    ),
     tags: Array.isArray(d.tags) ? (d.tags as unknown[]).filter((t): t is string => typeof t === "string") : [],
     imageUrl: asStringOrNull(d.imageUrl),
     isSlowCooker: d.isSlowCooker === true,
@@ -212,9 +211,17 @@ export function buildRecipeRequestContent(source: ImportSource): Anthropic.Messa
   ];
 }
 
-/** One Claude call: extracted source → validated ParsedRecipe. Throws
- *  ImportFailure("no_recipe") when the content holds no recipe. */
-export async function parseRecipe(source: ImportSource, deadline: Deadline): Promise<ParsedRecipe> {
+/** One Claude call that must answer with JSON matching `schema`. Shared by
+ *  recipe extraction and nutrition estimates; its errors are safe to show. */
+export async function requestJson(
+  { system, content, schema, maxTokens }: {
+    system: string;
+    content: Anthropic.MessageParam["content"];
+    schema: Record<string, unknown>;
+    maxTokens: number;
+  },
+  deadline: Deadline,
+): Promise<unknown> {
   const timeout = deadline.remainingMs() - RESPONSE_MARGIN_MS;
   if (timeout <= 0) throw new Error(TOO_SLOW_MESSAGE);
 
@@ -223,16 +230,16 @@ export async function parseRecipe(source: ImportSource, deadline: Deadline): Pro
     message = await getAnthropic().messages.create(
       {
         model: RECIPE_MODEL,
-        max_tokens: 16000,
-        system: SYSTEM_PROMPT,
+        max_tokens: maxTokens,
+        system,
         // Structured outputs: the response is guaranteed to be valid JSON
         // conforming to the schema — no markdown fences, no missing fields.
         // `low` effort: extraction (Sonnet 5.5 levels are recalibrated; default is high).
         output_config: {
           effort: "low",
-          format: { type: "json_schema", schema: RECIPE_JSON_SCHEMA },
+          format: { type: "json_schema", schema },
         },
-        messages: [{ role: "user", content: buildRecipeRequestContent(source) }],
+        messages: [{ role: "user", content }],
       },
       // No retries: a retry can't finish inside the function's maxDuration
       { timeout, signal: deadline.signal, maxRetries: 0 },
@@ -254,12 +261,26 @@ export async function parseRecipe(source: ImportSource, deadline: Deadline): Pro
     throw new Error("Recipe is too long to extract — try trimming the pasted text");
   }
 
-  const content = message.content.find((block) => block.type === "text");
-  if (!content) {
+  const answer = message.content.find((block) => block.type === "text");
+  if (!answer) {
     throw new Error("Unexpected response format from Claude");
   }
 
-  const data: unknown = JSON.parse(content.text);
+  return JSON.parse(answer.text);
+}
+
+/** One Claude call: extracted source → validated ParsedRecipe. Throws
+ *  ImportFailure("no_recipe") when the content holds no recipe. */
+export async function parseRecipe(source: ImportSource, deadline: Deadline): Promise<ParsedRecipe> {
+  const data = await requestJson(
+    {
+      system: SYSTEM_PROMPT,
+      content: buildRecipeRequestContent(source),
+      schema: RECIPE_JSON_SCHEMA,
+      maxTokens: 16000,
+    },
+    deadline,
+  );
   const ingredients = (data as { ingredients?: unknown })?.ingredients;
   if (Array.isArray(ingredients) && ingredients.length === 0) {
     throw new ImportFailure("no_recipe", "model found no recipe in the content");

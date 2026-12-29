@@ -1,4 +1,5 @@
 import { createClient } from "./supabase/server";
+import { rowToHousehold } from "./householdRow";
 import type {
   Household,
   HouseholdMember,
@@ -15,25 +16,6 @@ export class NotAllowedError extends Error {
     super("Not allowed");
     this.name = "NotAllowedError";
   }
-}
-
-/** Convert Supabase row to Household */
-function rowToHousehold(row: Record<string, unknown>): Household {
-  return {
-    id: row.id as string,
-    name: row.name as string,
-    inviteCode: row.invite_code as string,
-    inviteCodeExpiresAt: row.invite_code_expires_at as string | null,
-    groceryStores: row.grocery_stores as string[],
-    defaultStore: row.default_store as string,
-    mealSchedule: row.meal_schedule as MealSchedule,
-    defaultServings: row.default_servings as number,
-    dietaryPreferences: row.dietary_preferences as string[],
-    groceryCategories: row.grocery_categories as GroceryCategory[],
-    nutritionPriorities: row.nutrition_priorities as NutritionPriority[],
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
-  };
 }
 
 function rowToMember(row: Record<string, unknown>): HouseholdMember {
@@ -93,6 +75,7 @@ export async function updateHouseholdPreferences(
     defaultStore?: string;
     mealSchedule?: MealSchedule;
     defaultServings?: number;
+    householdSize?: number;
     dietaryPreferences?: string[];
     groceryCategories?: GroceryCategory[];
     nutritionPriorities?: NutritionPriority[];
@@ -106,6 +89,7 @@ export async function updateHouseholdPreferences(
   if (preferences.defaultStore !== undefined) row.default_store = preferences.defaultStore;
   if (preferences.mealSchedule !== undefined) row.meal_schedule = preferences.mealSchedule;
   if (preferences.defaultServings !== undefined) row.default_servings = preferences.defaultServings;
+  if (preferences.householdSize !== undefined) row.household_size = preferences.householdSize;
   if (preferences.dietaryPreferences !== undefined) row.dietary_preferences = preferences.dietaryPreferences;
   if (preferences.groceryCategories !== undefined) row.grocery_categories = preferences.groceryCategories;
   if (preferences.nutritionPriorities !== undefined) row.nutrition_priorities = preferences.nutritionPriorities;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRecipe, updateRecipe, deleteRecipe } from "@/lib/recipes";
 import { validateRecipeUpdate } from "@/lib/recipeValidation";
+import { nutritionEdits } from "@/lib/nutrition";
 
 export async function GET(
   _request: NextRequest,
@@ -34,7 +35,12 @@ export async function PATCH(
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
-    await updateRecipe(id, result.updates);
+    const current = await getRecipe(id);
+    if (!current) {
+      return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+    }
+
+    await updateRecipe(id, { ...result.updates, ...nutritionEdits(current, result.updates) });
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update recipe";

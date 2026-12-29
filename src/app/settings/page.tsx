@@ -5,6 +5,7 @@ import Nav from "@/components/Nav";
 import HouseholdSettings from "@/components/HouseholdSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
+import { rowToHousehold } from "@/lib/householdRow";
 import type { Household } from "@/lib/types";
 
 export default function SettingsPage() {
@@ -31,21 +32,7 @@ export default function SettingsPage() {
           .single();
 
         if (hh) {
-          setHousehold({
-            id: hh.id,
-            name: hh.name,
-            inviteCode: hh.invite_code,
-            inviteCodeExpiresAt: hh.invite_code_expires_at,
-            groceryStores: hh.grocery_stores,
-            defaultStore: hh.default_store,
-            mealSchedule: hh.meal_schedule,
-            defaultServings: hh.default_servings,
-            dietaryPreferences: hh.dietary_preferences,
-            groceryCategories: hh.grocery_categories,
-            nutritionPriorities: hh.nutrition_priorities,
-            createdAt: hh.created_at,
-            updatedAt: hh.updated_at,
-          });
+          setHousehold(rowToHousehold(hh));
         }
       }
       setLoadingHousehold(false);

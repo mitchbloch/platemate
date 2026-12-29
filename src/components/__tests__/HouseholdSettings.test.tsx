@@ -12,7 +12,7 @@ const household: Household = {
   groceryStores: ["trader-joes", "target"],
   defaultStore: "target",
   mealSchedule: { breakfast: 0, lunch: 1, dinner: 3, snacks: 0 } as Household["mealSchedule"],
-  defaultServings: 2,
+  defaultServings: 2, householdSize: 2,
   dietaryPreferences: [],
   groceryCategories: [],
   nutritionPriorities: [],
@@ -49,6 +49,16 @@ describe("HouseholdSettings autosave", () => {
       url: "/api/households/h1/preferences",
       body: { name: "Lake House", dietaryPreferences: ["vegetarian"] },
     });
+  });
+
+  it("saves the number of people eating", async () => {
+    render(<HouseholdSettings household={household} currentUserId="u1" />);
+    const people = await screen.findByLabelText("People eating");
+    fireEvent.focus(people);
+    fireEvent.change(people, { target: { value: "3" } });
+    fireEvent.blur(people);
+    await waitFor(() => expect(patches).toHaveLength(1), { timeout: 2000 });
+    expect(patches[0].body).toEqual({ householdSize: 3 });
   });
 
   it("moves the default store when that store is removed", async () => {

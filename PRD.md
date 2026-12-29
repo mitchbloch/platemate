@@ -16,10 +16,13 @@ Platemate automates this workflow: curated recipe DB → AI-powered recipe impor
 A handful of households the owner knows. Anyone can sign up, then create a household or join one with an invite code. Members of a household share its recipes, plans and grocery lists; households can't see each other's data.
 
 ## Health Requirements
-- Per-serving nutrition estimates on every recipe (AI-powered, ~15% accuracy is fine)
-- Cholesterol and saturated fat flags: warning (moderate) and danger (high) thresholds
-- Weekly nutrition summary showing cumulative cholesterol/sat fat across planned meals
-- Flag weeks where planned meals exceed recommended limits
+This is decision support, not medical advice. Every number is an estimate.
+- **Where numbers come from**: the recipe site's own per-serving values when it publishes them, otherwise Claude's estimate from the ingredients (~15% accuracy is fine).
+- **Per recipe**: cholesterol, saturated fat and sodium per serving are marked Moderate or High in words, not only in color.
+- **Per week**: the same three nutrients, per person. Each planned recipe counts all its servings, divided by the number of people eating (a household setting, 2 by default). So "weekly" means "from the meals planned this week", assuming the household eats every serving.
+- **Compared with**: a budget for those meals, not a whole week of eating. One planned portion gets 40% of a daily limit (300 mg cholesterol, 13 g saturated fat, 2,300 mg sodium). Over the budget is "Over", from 85% of it is "Close". The 40% is an assumption, applied to every planned meal.
+- **Doubtful numbers**: values that contradict each other or the ingredients (0 mg cholesterol in a cheese dish) are marked "Unverified", never earn a "Low cholesterol" or "Low sodium" label, and sort after verified recipes.
+- **Edits**: changing servings rescales the per-serving values. Changing ingredients marks them out of date until re-estimated.
 
 ## Non-Goals (Phase 1-3)
 - PWA / offline support (Phase 5)

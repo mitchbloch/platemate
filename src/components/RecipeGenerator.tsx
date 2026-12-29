@@ -306,7 +306,7 @@ function DraftCard({ recipe: r }: { recipe: ParsedRecipe }) {
         </button>
       </div>
       {r.description && <p className="mb-3 text-sm text-text-secondary">{r.description}</p>}
-      <NutritionBadge nutrition={r.nutrition} compact />
+      <NutritionBadge recipe={r} compact />
       {open && (
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>

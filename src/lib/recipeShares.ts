@@ -5,6 +5,7 @@ import { createAnonClient } from "./supabase/anon";
 import { getUser } from "./supabase/auth";
 import type { RecipeShare, SharedRecipe } from "./types";
 import { isValidShareToken } from "./sharePaths";
+import { withNutrientFlags } from "./nutritionChecks";
 
 export { sharePath, isValidShareToken } from "./sharePaths";
 
@@ -100,7 +101,9 @@ export const getSharedRecipe = cache(async (token: string): Promise<SharedRecipe
   const { data, error } = await supabase.rpc("get_shared_recipe", { token_input: token });
   if (error) throw error;
   if (!data) return null;
-  return data as SharedRecipe;
+  const shared = data as SharedRecipe;
+  const { recipe } = shared;
+  return { ...shared, recipe: { ...recipe, dietaryFlags: withNutrientFlags(recipe.dietaryFlags ?? [], recipe) } };
 });
 
 /** Copy the shared recipe into the caller's active household, atomically

@@ -18,7 +18,7 @@ function recipe(id: string, title: string, over: Partial<Recipe> = {}): Recipe {
   return {
     id, householdId: "h", title, sourceUrl: null, sourceName: null, description: null,
     cuisine: "american", mealType: "dinner", difficulty: "easy", servings: 2, totalTimeMinutes: null,
-    ingredients: [], instructions: [], nutrition: null, dietaryFlags: [], tags: [], imageUrl: null,
+    ingredients: [], instructions: [], nutrition: null, nutritionStale: false, dietaryFlags: [], tags: [], imageUrl: null,
     isSlowCooker: false, createdAt: "", updatedAt: "", ...over,
   };
 }
@@ -26,7 +26,7 @@ const recipes = [recipe("r1", "Chicken Tacos", { cuisine: "mexican" }), recipe("
 
 function renderPlanner() {
   return render(
-    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{ r2: 4 }} />,
+    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{ r2: 4 }} householdSize={2} />,
   );
 }
 
@@ -82,5 +82,55 @@ describe("WeeklyPlanner picker", () => {
     const link = screen.getByRole("link", { name: /Lentil Soup/ });
     expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("from")).toBe("/plan?add=1&rating=4");
     expect(screen.getByText("Rated 4 out of 5")).toBeInTheDocument();
+  });
+});
+
+describe("WeeklyPlanner nutrition", () => {
+  const nutrition = { calories: 480, protein: 30, carbs: 45, fat: 20, saturatedFat: 6, cholesterol: 120, fiber: 5, sodium: 500 };
+  const lean = { ...nutrition, saturatedFat: 1, cholesterol: 10 };
+  const rich = recipe("r3", "Rich Pasta", { nutrition, servings: 4 });
+  const all = [rich, recipe("r4", "Mystery Stew"), recipe("r5", "Lean Salad", { nutrition: lean })];
+  const meal = { id: "m1", householdId: "h", mealPlanId: "p", recipeId: "r3", dayOfWeek: 0, mealType: "dinner" as const, servingsOverride: null, recipe: rich };
+  const renderWeek = (over: Partial<typeof meal> = {}) =>
+    render(
+      <WeeklyPlanner initialRecipes={all} initialPlan={null} initialMeals={[{ ...meal, ...over }]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
+    );
+
+  beforeEach(() => window.history.replaceState(null, "", "/plan"));
+
+  it("sorts the picker heart-healthy first, with unknown nutrition last", async () => {
+    const user = userEvent.setup();
+    renderWeek();
+    await user.click(screen.getByRole("button", { name: "+ Add more meals" }));
+    expect(screen.getByRole("heading", { name: "Suggestions" })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Sort recipes"), "Heart-healthy first");
+    expect(screen.queryByRole("heading", { name: "Suggestions" })).toBeNull();
+    const titles = screen.getAllByTitle(/Rich Pasta|Mystery Stew|Lean Salad/).map((link) => link.getAttribute("title"));
+    expect(titles).toEqual(["Lean Salad", "Mystery Stew"]); // Rich Pasta is already planned
+    await waitFor(() => expect(window.location.search).toBe("?add=1&sort=heart"));
+  });
+
+  it("restores the sort from the URL and ignores junk", () => {
+    window.history.replaceState(null, "", "/plan?add=1&sort=heart");
+    const { unmount } = renderWeek();
+    expect(screen.getByLabelText("Sort recipes")).toHaveValue("heart");
+    unmount();
+    window.history.replaceState(null, "", "/plan?add=1&sort=junk");
+    renderWeek();
+    expect(screen.getByLabelText("Sort recipes")).toHaveValue("suggested");
+  });
+
+  it("keeps the week's totals in view while picking", async () => {
+    const user = userEvent.setup();
+    renderWeek();
+    expect(screen.getByRole("region", { name: "Weekly nutrition" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "+ Add more meals" }));
+    expect(screen.queryByRole("region", { name: "Weekly nutrition" })).toBeNull();
+    expect(screen.getByRole("group", { name: "This week per person" })).toHaveTextContent("Chol 240 mg");
+  });
+
+  it("counts a planned serving count over the recipe's own", () => {
+    renderWeek({ servingsOverride: 8 } as unknown as Partial<typeof meal>);
+    expect(screen.getByRole("region", { name: "Weekly nutrition" })).toHaveTextContent("Cholesterol ≈ 480 mg");
   });
 });

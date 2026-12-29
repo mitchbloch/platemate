@@ -16,6 +16,10 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
+    const size = body.householdSize;
+    if (size !== undefined && !(Number.isInteger(size) && size >= 1 && size <= 12)) {
+      return NextResponse.json({ error: "People eating must be a whole number from 1 to 12" }, { status: 400 });
+    }
 
     await updateHouseholdPreferences(id, body);
 

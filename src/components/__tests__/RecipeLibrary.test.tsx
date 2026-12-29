@@ -24,7 +24,7 @@ function recipe(id: string, title: string, over: Partial<Recipe> = {}): Recipe {
   return {
     id, householdId: "h", title, sourceUrl: null, sourceName: null, description: null,
     cuisine: "american", mealType: "dinner", difficulty: "easy", servings: 2, totalTimeMinutes: null,
-    ingredients: [], instructions: [], nutrition: null, dietaryFlags: [], tags: [], imageUrl: null,
+    ingredients: [], instructions: [], nutrition: null, nutritionStale: false, dietaryFlags: [], tags: [], imageUrl: null,
     isSlowCooker: false, createdAt: "", updatedAt: "", ...over,
   };
 }

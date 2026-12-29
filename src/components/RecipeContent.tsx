@@ -8,7 +8,11 @@ type RecipeLike = SharedRecipe["recipe"];
 /** The read-only body of a recipe: meta chips, nutrition, ingredients,
  *  instructions, source link. Shared by the detail page and the public
  *  share page so the two can't drift. */
-export default function RecipeContent({ recipe: r, rating }: { recipe: RecipeLike; rating?: ReactNode }) {
+export default function RecipeContent({ recipe: r, rating, nutritionAction }: {
+  recipe: RecipeLike & { nutritionStale?: boolean };
+  rating?: ReactNode;
+  nutritionAction?: ReactNode;
+}) {
   const totalTime = r.totalTimeMinutes ?? 0;
   return (
     <>
@@ -31,11 +35,10 @@ export default function RecipeContent({ recipe: r, rating }: { recipe: RecipeLik
         </div>
       </div>
 
-      {r.nutrition && (
-        <div className="mb-8">
-          <NutritionBadge nutrition={r.nutrition} />
-        </div>
-      )}
+      <div className="mb-8">
+        <NutritionBadge recipe={r} />
+        {nutritionAction}
+      </div>
 
       <section className="mb-8">
         <h2 className="mb-3 font-display text-lg font-semibold text-text">Ingredients</h2>

@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sameRecipeName } from "@/lib/recipeSearch";
+import { nutritionEdits } from "@/lib/nutrition";
+import { withNutrientFlags } from "@/lib/nutritionChecks";
 import type { ParsedRecipe, SavedRecipeRef } from "@/lib/types";
 import { DIETARY_FLAG_LABELS } from "@/lib/types";
 import { isVideoSource } from "@/lib/import/platforms";
@@ -27,6 +29,13 @@ type FormState =
   // "warning": something the user can do next (paste, add screenshots);
   // "error": something went wrong on our side
   | { step: "error"; message: string; tone: "warning" | "error" };
+
+/** The import with the user's edits, and the nutrition that follows from them */
+function withEdits(parsed: ParsedRecipe, edited: EditableRecipe): ParsedRecipe & { nutritionStale?: boolean } {
+  const updates = fromEditableRecipe(edited);
+  const recipe = { ...parsed, ...updates, ...nutritionEdits(parsed, updates) };
+  return { ...recipe, dietaryFlags: withNutrientFlags(parsed.dietaryFlags, recipe) };
+}
 
 /** “Lentil Soup” from Budget Bytes */
 function SavedRecipeName({ recipe }: { recipe: SavedRecipeRef }) {
@@ -146,13 +155,12 @@ export default function RecipeForm() {
 
     try {
       // Editable fields come from the editor; everything Claude produced
-      // that the user can't edit (nutrition, flags, image, source) is kept.
+      // that the user can't edit (flags, image, source) is kept.
       const res = await fetch("/api/recipes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...parsed,
-          ...fromEditableRecipe(editedRecipe),
+          ...withEdits(parsed, editedRecipe),
           sourceUrl: url.trim() || null,
         }),
       });
@@ -355,6 +363,7 @@ export default function RecipeForm() {
   // ── Review step ──
   if (!editedRecipe || formState.step !== "review") return null;
   const { parsed, sameName } = formState;
+  const reviewed = withEdits(parsed, editedRecipe);
 
   return (
     <div className="space-y-6">
@@ -373,9 +382,9 @@ export default function RecipeForm() {
         </div>
       )}
 
-      {parsed.dietaryFlags.length > 0 && (
+      {reviewed.dietaryFlags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {parsed.dietaryFlags.map((flag) => (
+          {reviewed.dietaryFlags.map((flag) => (
             <span key={flag} className="rounded-md bg-accent-light px-2 py-0.5 text-xs text-accent">
               {DIETARY_FLAG_LABELS[flag]}
             </span>
@@ -385,7 +394,7 @@ export default function RecipeForm() {
 
       <RecipeEditor value={editedRecipe} onChange={setEditedRecipe} />
 
-      <NutritionBadge nutrition={parsed.nutrition} />
+      <NutritionBadge recipe={reviewed} />
 
       {saveError && (
         <div role="alert" className="rounded-xl border border-danger-light bg-danger-light/50 p-3 text-sm text-danger">

@@ -42,6 +42,7 @@ describe("rowToRecipe", () => {
       ingredients: [],
       instructions: ["x"],
       nutrition: null,
+      nutritionStale: false,
       dietaryFlags: [],
       tags: ["a"],
       imageUrl: null,

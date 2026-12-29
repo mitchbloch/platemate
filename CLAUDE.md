@@ -17,6 +17,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **JSONB ingredients** in the recipes table (not normalized at rest; grocery merge normalizes them via `ingredientMerge.ts`)
 - **Single Claude API call** per recipe import (extraction + nutrition + per-ingredient `shoppingName` in one pass)
 - **Recipe generation** (`/recipes/generate`): Sonnet 5.5 chat (`effort: "medium"`), one structured-output call per turn returning either up to 3 options or a full `ParsedRecipe` draft plus library matches; household dietary/nutrient priorities in the system prompt; the library digest is the last system block with `cache_control`; photos downscaled client-side and never stored
+- **Nutrition model** (decision support, not medical advice): values are per-serving estimates (site-published, else Claude). The week is per person: Σ value × servings ÷ `household_size`, against a budget of `DAILY_LIMITS` × `MAIN_MEAL_SHARE` (0.4, an assumption) per portion. `nutritionWarnings` checks plausibility on read, so nothing is stored; a recipe with warnings shows "Unverified", loses its low-cholesterol/low-sodium labels and sorts last. Those two labels always come from the numbers, never from the model. Changing servings rescales the values in the PATCH route; changing ingredients sets `nutrition_stale` until `POST /api/recipes/[id]/nutrition`
 - **Grocery merge key is `shoppingName`** (brand-agnostic, "what you'd write on a paper list"); falls back to the ingredient name for recipes imported before Phase 8C. One-time backfill: `npm run backfill:shopping-names` (needs the service-role key in a git-ignored env file — see the script header)
 - **Import pipeline** (`src/lib/import/`, Phase 9): deterministic extraction → one Claude call. Sites: schema.org Recipe JSON-LD, else page text. TikTok: public page `__UNIVERSAL_DATA_FOR_REHYDRATION__` caption + ASR WebVTT transcript (oEmbed stopped returning captions ~2026-10-19). YouTube: `ytInitialPlayerResponse` full description (no transcript: caption tracks need a proof-of-origin token from YouTube's bot check, which we don't defeat). Pinterest: follow the pin's outbound link. Instagram: Brave Search cross-post lookup
 - **Import input modes**: URL, or Paste Text with optional screenshots (≤5, downscaled client-side to 1568px, never stored)
@@ -45,7 +46,9 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/imageInput.ts` — Server-side base64 image validation + limits shared by generation photos and import screenshots
 - `src/hooks/usePhotoAttachments.ts` + `src/components/AttachedPhotos.tsx` — Shared photo/screenshot picking (downscale, cap) and thumbnail strip
 - `scripts/eval-import.ts` — `npm run eval:import`: live drift check per import source
-- `src/lib/nutrition.ts` — Health flags, weekly summaries
+- `src/lib/nutrition.ts` — Nutrient levels, weekly per-person model, servings scaling
+- `src/lib/nutritionChecks.ts` — Plausibility warnings, nutrition-based dietary labels, heart-healthy sort order
+- `src/lib/nutritionEstimate.ts` — Re-estimates one saved recipe's nutrition (one Claude call, counts as an import)
 - `src/lib/recipes.ts` — Supabase CRUD (snake_case ↔ camelCase conversion)
 - `src/lib/mealPlans.ts` — Meal plan DAL (CRUD, getWeekStart, joined recipe queries)
 - `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent batch logging, last-cooked dates)
@@ -68,8 +71,8 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeDetail.tsx` — Recipe view/edit/delete (client component)
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
-- `src/components/WeeklyNutritionSummary.tsx` — Aggregated weekly nutrition with color-coded flags
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules)
+- `src/components/WeeklyNutritionSummary.tsx` — This week per person against the budget (full, and one line while picking meals)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules, 023 household size and stale nutrition)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)

@@ -357,7 +357,7 @@ describe("deduplicateIngredients", () => {
     totalTimeMinutes: 30,
     ingredients,
     instructions: [],
-    nutrition: null,
+    nutrition: null, nutritionStale: false,
     dietaryFlags: [],
     tags: [],
     imageUrl: null,
