@@ -70,10 +70,14 @@ function isPrivateIPv6(ip: string): boolean {
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) {
     return isPrivateIPv4(ipv4FromGroups(g[6], g[7])); // 64:ff9b::/96 NAT64
   }
+  if (zeroUpTo(4) && g[4] === 0xffff && g[5] === 0) return true; // ::ffff:0:0:0/96 translated
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // 64:ff9b:1::/48 local NAT64
+  if (g[0] === 0x2001 && g[1] === 0) return true; // 2001::/32 Teredo
   if (g[0] === 0x2002) return isPrivateIPv4(ipv4FromGroups(g[1], g[2])); // 2002::/16 6to4
   return (
     (g[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique-local
     (g[0] & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+    (g[0] & 0xffc0) === 0xfec0 || // fec0::/10 old site-local
     (g[0] & 0xff00) === 0xff00 // ff00::/8 multicast
   );
 }
@@ -101,6 +105,9 @@ export function assertPublicHttpUrl(url: string): URL {
   if (parsed.username || parsed.password) {
     throw new Error("URLs with credentials are not allowed");
   }
+  if (!["", "80", "443"].includes(parsed.port)) {
+    throw new Error("URL port is not allowed");
+  }
 
   // URL normalizes IPv4 shorthands (2130706433, 0x7f.1) to dotted form
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -123,9 +130,12 @@ export function assertPublicHttpUrl(url: string): URL {
 }
 
 /** Resolve the hostname and reject it if any address is private (catches
- *  public names pointing inward, e.g. 127.0.0.1.nip.io). A DNS-rebinding
- *  race between this lookup and fetch's own remains; acceptable here since
- *  the function has no privileged network position worth reaching. */
+ *  public names pointing inward, e.g. 127.0.0.1.nip.io).
+ *
+ *  Known and accepted: fetch looks the name up again, so a name that changes
+ *  its answer in between can still get through. Little of the response is
+ *  shown back, and Vercel gives functions no fixed internal address to aim
+ *  for. Revisit if the app moves off Vercel. */
 async function assertPublicHost(hostname: string): Promise<void> {
   const host = hostname.replace(/^\[|\]$/g, "");
   if (isIP(host)) return; // literals already checked synchronously

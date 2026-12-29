@@ -6,6 +6,7 @@ import { getUser } from "./supabase/auth";
 import type { RecipeShare, SharedRecipe } from "./types";
 import { isValidShareToken } from "./sharePaths";
 import { withNutrientFlags } from "./nutritionChecks";
+import { cleanStoredRecipe } from "./recipeValidation";
 
 export { sharePath, isValidShareToken } from "./sharePaths";
 
@@ -102,8 +103,8 @@ export const getSharedRecipe = cache(async (token: string): Promise<SharedRecipe
   if (error) throw error;
   if (!data) return null;
   const shared = data as SharedRecipe;
-  const { recipe } = shared;
-  return { ...shared, recipe: { ...recipe, dietaryFlags: withNutrientFlags(recipe.dietaryFlags ?? [], recipe) } };
+  const recipe = cleanStoredRecipe({ ...shared.recipe });
+  return { ...shared, recipe: { ...recipe, dietaryFlags: withNutrientFlags(recipe.dietaryFlags, recipe) } };
 });
 
 /** Copy the shared recipe into the caller's active household, atomically

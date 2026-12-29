@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getMealPlanWithRecipes } from "@/lib/mealPlans";
 import {
   generateGroceryItems,
@@ -22,9 +23,7 @@ export async function GET(request: NextRequest) {
     const result = await getOrCreateGroceryListByWeek(week);
     return NextResponse.json(result);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch grocery list";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch grocery list");
   }
 }
 
@@ -69,10 +68,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to generate grocery list";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to generate grocery list");
   }
 }

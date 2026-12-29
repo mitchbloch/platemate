@@ -356,9 +356,18 @@ Merged 2026-12-29 (PR #53). No migration: the column existed, nothing set it.
 - [ ] Batch 4: regenerate keeps ticks and edits, so the reminder no longer has to warn about them
 
 ### Batch S4: Return links
-Branch `fix/return-links`. No migration.
+Merged 2026-12-29 (PR #54). No migration.
 - [x] `safeInternalPath` judges and returns the parsed address, not the raw text
 - [x] The email confirmation link uses it instead of its own check
+
+### Batch S5: Input checks
+Branch `fix/input-checks`. No migration.
+- [x] New and edited recipes: size limits, web addresses only for links, unknown fields dropped. A recipe already over a limit can still be edited
+- [x] Recipes read from the database or a shared link are cleaned before use
+- [x] Only the household's own recipes can be planned
+- [x] Imports: standard web ports only, more reserved addresses refused
+- [x] Unexpected errors are logged, not shown
+- [ ] Not done: size limits in the database itself, for rows written around the API
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness

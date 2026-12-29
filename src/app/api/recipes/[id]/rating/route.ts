@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { isRating, MAX_RATING } from "@/lib/ratings";
 import { clearMyRating, setMyRating } from "@/lib/recipeRatings";
 import { getRecipe } from "@/lib/recipes";
@@ -19,8 +20,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
     await setMyRating(recipe, body.rating);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to save rating";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to save rating");
   }
 }
 
@@ -31,7 +31,6 @@ export async function DELETE(_request: NextRequest, { params }: Context) {
     await clearMyRating(id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to clear rating";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to clear rating");
   }
 }

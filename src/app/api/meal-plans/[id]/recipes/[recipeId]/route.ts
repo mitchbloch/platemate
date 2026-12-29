@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { groceryListHasRecipe } from "@/lib/groceryList";
 import { removeRecipeFromMealPlan, setPlannedServings } from "@/lib/mealPlans";
 import { MAX_SERVINGS, isServings } from "@/lib/quantity";
@@ -43,7 +44,6 @@ export async function DELETE(
     await removeRecipeFromMealPlan(recipeId);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to remove recipe from plan";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to remove recipe from plan");
   }
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/supabase/auth";
@@ -40,8 +41,6 @@ export async function POST(request: NextRequest) {
     const household = await getHousehold(householdId as string);
     return NextResponse.json({ household }, { status: 201 });
   } catch (error) {
-    console.error("[POST /api/households] Error:", error);
-    const message = error instanceof Error ? error.message : "Failed to create household";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to create household");
   }
 }

@@ -109,13 +109,21 @@ export function householdContext(household: Pick<Household, "dietaryPreferences"
   return lines.join("\n");
 }
 
+/** Recipe text can come from anyone's shared link: keep it on its line */
+function digestText(text: string, max: number): string {
+  return [...text.replace(/[\s|]+/g, " ").trim()].slice(0, max).join("");
+}
+
 /** One line per library recipe: id | title | ingredient names. Cached as a
  *  stable prefix block, so keep it deterministic (sorted by id). */
 export function libraryDigest(recipes: Pick<Recipe, "id" | "title" | "ingredients">[]): string {
   if (recipes.length === 0) return "The household's recipe library is empty.";
   const lines = [...recipes]
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((r) => `${r.id} | ${r.title} | ${r.ingredients.map((i) => i.shoppingName || i.name).join(", ")}`);
+    .map((r) => {
+      const names = r.ingredients.slice(0, 100).map((i) => digestText(i.shoppingName || i.name, 60));
+      return `${r.id} | ${digestText(r.title, 120)} | ${names.join(", ")}`;
+    });
   return `Household recipe library (id | title | ingredients):\n${lines.join("\n")}`;
 }
 

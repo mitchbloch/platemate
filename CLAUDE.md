@@ -37,6 +37,9 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - Utility functions, not classes
 - Tailwind v4 with `@theme inline` for custom colors
 
+- **Recipe data is checked twice**: writes go through `validateRecipeCreate`/`validateRecipeUpdate` (reject what the user can fix, clean the rest); reads go through `cleanStoredRecipe`, since rows can be written around the API. Size limits rise to what a recipe already has, so old recipes stay editable
+- **API errors**: `apiError(error, "Failed to ...")` logs the cause and answers with that message; never return `error.message` from the database
+
 ## Key Files
 - `src/lib/types.ts` — All domain types, nutrition thresholds
 - `src/lib/models.ts` — The Claude model ids, in one place (a test fails if one is written anywhere else)
