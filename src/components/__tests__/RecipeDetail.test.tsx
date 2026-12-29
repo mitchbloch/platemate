@@ -105,6 +105,20 @@ describe("deleting", () => {
     expect(router.push).toHaveBeenCalledWith("/recipes");
   });
 
+  it("can start from a low rating, with the same question first", async () => {
+    answers.PUT = () => json({ success: true });
+    answers.GET = () => json({ thisWeek: true, laterWeeks: 0, pastWeeks: 0, cooked: false, rated: true, shared: false });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "2 stars" }));
+    await user.click(await screen.findByRole("button", { name: "Delete it" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Also removes it from this week's plan, along with its ratings.");
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => init?.method)).toEqual(["PUT", "GET"]);
+    await user.click(screen.getByRole("button", { name: "Delete recipe" }));
+    expect(router.push).toHaveBeenCalledWith("/recipes");
+  });
+
   it("stays on the recipe when deleting fails", async () => {
     answers.DELETE = () => json({ error: "no" }, 500);
     const { user, dialog } = await ask();

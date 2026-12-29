@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/apiFetch";
-import { MAX_RATING, type RecipeRatings } from "@/lib/ratings";
+import { LOW_RATING, MAX_RATING, type RecipeRatings } from "@/lib/ratings";
 import AverageRating from "./AverageRating";
 
 const STARS = Array.from({ length: MAX_RATING }, (_, i) => i + 1);
@@ -11,12 +11,24 @@ const STARS = Array.from({ length: MAX_RATING }, (_, i) => i + 1);
 const plural = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
 
 /** Your rating (tap a star; tap your current one to clear it), with your
- *  partner's beside it. */
-export default function RecipeRating({ recipeId, ratings }: { recipeId: string; ratings: RecipeRatings }) {
+ *  partner's beside it. A low one brings an offer to delete the recipe. */
+export default function RecipeRating({
+  recipeId,
+  ratings,
+  onDelete,
+}: {
+  recipeId: string;
+  ratings: RecipeRatings;
+  /** Ask to confirm deleting; resolves when the question is on screen */
+  onDelete: () => Promise<void>;
+}) {
   const router = useRouter();
   const [mine, setMine] = useState(ratings.mine);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Only right after rating: an old low rating shouldn't nag on every visit
+  const [justRated, setJustRated] = useState(false);
+  const [asking, setAsking] = useState(false);
   const wanted = useRef(ratings.mine);
   const savingRef = useRef(false);
 
@@ -38,6 +50,7 @@ export default function RecipeRating({ recipeId, ratings }: { recipeId: string; 
     wanted.current = next;
     setMine(next);
     setFailed(false);
+    setJustRated(true);
     if (savingRef.current) return; // the loop below picks up the newer value
 
     // One request at a time, so quick taps can't be saved out of order
@@ -64,6 +77,16 @@ export default function RecipeRating({ recipeId, ratings }: { recipeId: string; 
     // The library and plan must not show the old average from the cache
     router.refresh();
   }
+
+  async function askToDelete() {
+    setAsking(true);
+    await onDelete();
+    setAsking(false);
+    setJustRated(false);
+  }
+
+  const offerDelete = justRated && !saving && !failed && mine !== null && mine <= LOW_RATING;
+  const higher = ratings.others.filter((o) => mine !== null && o.rating > mine);
 
   return (
     <div className="mb-2">
@@ -92,6 +115,29 @@ export default function RecipeRating({ recipeId, ratings }: { recipeId: string; 
         ))}
       </div>
       {failed && <p role="alert" className="text-sm text-danger">Couldn&apos;t save your rating. Try again.</p>}
+      <div aria-live="polite">
+        {offerDelete && (
+          <div className="flex flex-wrap items-center gap-x-4 text-sm text-text-secondary">
+            <p>
+              Won&apos;t make this again?
+              {higher.map((o) => ` ${o.name} gave it ${plural(o.rating)}.`)}
+            </p>
+            <div className="flex gap-4">
+              <button
+                type="button"
+                onClick={askToDelete}
+                disabled={asking}
+                className="min-h-11 font-medium text-danger underline underline-offset-2 disabled:opacity-50"
+              >
+                {asking ? "Checking..." : "Delete it"}
+              </button>
+              <button type="button" onClick={() => setJustRated(false)} disabled={asking} className="min-h-11 underline underline-offset-2">
+                Not now
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

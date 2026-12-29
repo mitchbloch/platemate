@@ -109,7 +109,7 @@ Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
 - **App shell in the store**: on phones the grocery list scrolls between the header and the tab bar; the bar never overlays the list.
 - **Which week opens**: a week picked by hand (remembered for 12 hours on that device), else next week once this week's shop is completed or next week has a meal planned, else this week. The server decides what "this week" is.
 - **Servings per planned meal**: a planned recipe can make more or fewer servings that week (Double, or one at a time) without changing the saved recipe. Grocery amounts and weekly nutrition follow. Changing it after the list was made offers to update the list (Phase 4). The recipe page scales ingredient amounts the same way; the text of the steps, cooking times and pan sizes are not scaled, and the page says so.
-- **Ratings**: 1-5 stars per person; the household average drives the stars, filter and sort when picking meals.
+- **Ratings**: 1-5 stars per person; the household average drives the stars, filter and sort when picking meals. Rating a recipe 1 or 2 stars offers to delete it, in a line under the stars rather than a pop-up. It opens the usual delete warning, and names a partner who rated it higher.
 
 ## Home, Planning and Recipe Safety — Design Decisions
 - **Home shows this week**: the calendar week's meals, how far the shopping is ("12 of 30 checked"), and whether the list still has to be made or updated. Once this week's shop is completed it also says what is planned for next week. A household without recipes sees three first steps: import a recipe, plan the week, make the grocery list.
