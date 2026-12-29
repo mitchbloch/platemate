@@ -69,12 +69,14 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — Aggregated weekly nutrition with color-coded flags
-- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings)
+- `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules)
 
 ## Auth
 - Self-service sign-up; users belong to households (multi-household since migration 009)
 - Data isolation via RLS: every data table is scoped by `household_id IN (SELECT user_household_ids())`
-- Joining a household goes through the `join_household_by_code` SECURITY DEFINER RPC (migration 014) — membership inserts are otherwise admin-only
+- Joining a household goes through the `join_household_by_code` SECURITY DEFINER RPC (migration 014), leaving or removing through `remove_household_member` (022), which also changes the invite code. Admins can change roles directly; a trigger keeps at least one admin
+- Policies on `household_members` must not query that table directly (Postgres rejects it as infinite recursion): use `user_household_ids()` or `user_admin_household_ids()`
+- A share link must belong to the household that owns the recipe (RLS and both share RPCs check it); users can only change its `revoked_at`
 - Middleware redirects unauthenticated page requests to `/login?next=<path>`; API requests get 401 JSON. `/r/<token>` (shared recipes) is public: the page reads through the anon-callable `get_shared_recipe` RPC (migration 016); saving a copy goes through the authenticated `/api/share/[token]/save`
 
 ## Phases

@@ -19,8 +19,7 @@ export async function POST(request: NextRequest) {
     const displayName: string | null =
       body.displayName?.trim() ||
       user.user_metadata?.full_name ||
-      user.email ||
-      null;
+      null; // never the email: other members and shared links show this name
 
     // Atomic: create household + member + profile in one transaction via SECURITY DEFINER RPC
     const supabase = await createClient();

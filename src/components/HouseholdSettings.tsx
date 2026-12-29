@@ -145,6 +145,12 @@ interface HouseholdSettingsProps {
   currentUserId: string;
 }
 
+/** The server's explanation, if it sent one */
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  return typeof data?.error === "string" ? data.error : fallback;
+}
+
 // ── Component ──
 
 export default function HouseholdSettings({
@@ -258,7 +264,7 @@ export default function HouseholdSettings({
           body: JSON.stringify({ role }),
         }
       );
-      if (!res.ok) throw new Error("Failed to update role");
+      if (!res.ok) return alert(await errorMessage(res, "Failed to update member role"));
       setMembers((prev) =>
         prev.map((m) => (m.userId === userId ? { ...m, role } : m))
       );
@@ -268,20 +274,34 @@ export default function HouseholdSettings({
   }
 
   async function removeMember(userId: string) {
-    if (!confirm("Remove this member from the household?")) return;
+    if (!confirm("Remove this member from the household? The invite code will change too.")) return;
     try {
       const res = await fetch(
         `/api/households/${household.id}/members/${userId}`,
         { method: "DELETE" }
       );
-      if (!res.ok) throw new Error("Failed to remove member");
+      if (!res.ok) return alert(await errorMessage(res, "Failed to remove member"));
       setMembers((prev) => prev.filter((m) => m.userId !== userId));
+      // Removing someone also changes the code, so they can't rejoin with it
+      const { inviteCode } = await res.json();
+      if (inviteCode) setHousehold((prev) => ({ ...prev, inviteCode }));
     } catch {
       alert("Failed to remove member");
     }
   }
 
-  // ── Invite Code Copy ──
+  // ── Invite Code ──
+
+  async function newInviteCode() {
+    try {
+      const res = await fetch(`/api/households/${household.id}/invite-code`, { method: "POST" });
+      if (!res.ok) return alert(await errorMessage(res, "Failed to change the invite code"));
+      const { inviteCode } = await res.json();
+      setHousehold((prev) => ({ ...prev, inviteCode }));
+    } catch {
+      alert("Failed to change the invite code");
+    }
+  }
 
   function handleCopyInvite() {
     navigator.clipboard.writeText(household.inviteCode);
@@ -470,7 +490,7 @@ export default function HouseholdSettings({
                 className="flex flex-wrap items-center gap-3 rounded-lg border border-border-light p-3"
               >
                 <span className="text-sm font-medium text-text">
-                  {member.displayName ?? member.userId}
+                  {member.displayName ?? "Unnamed member"}
                   {member.userId === currentUserId && (
                     <span className="ml-1 text-xs text-text-muted">(you)</span>
                   )}
@@ -512,25 +532,31 @@ export default function HouseholdSettings({
       </section>
 
       {/* 3. Invite Code */}
-      <section className={cardClass}>
+      {isAdmin && <section className={cardClass}>
         <h2 className="font-display mb-4 text-lg font-semibold text-text">
           Invite Code
         </h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <code className="rounded-lg bg-bg px-4 py-2 font-mono text-sm text-text tracking-wider">
             {household.inviteCode}
           </code>
           <button onClick={handleCopyInvite} className={btnSecondary}>
             {copied ? "Copied!" : "Copy"}
           </button>
+          <button onClick={newInviteCode} className={btnSecondary}>
+            New code
+          </button>
         </div>
+        <p className="mt-2 text-xs text-text-muted">
+          Anyone with this code can join. Getting a new one stops the old one working.
+        </p>
         {household.inviteCodeExpiresAt && (
           <p className="mt-2 text-xs text-text-muted">
             Expires{" "}
             {new Date(household.inviteCodeExpiresAt).toLocaleDateString()}
           </p>
         )}
-      </section>
+      </section>}
 
       {/* 4. Grocery Stores */}
       <section className={cardClass}>

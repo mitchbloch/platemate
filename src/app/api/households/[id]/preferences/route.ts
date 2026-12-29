@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateHouseholdPreferences, getHousehold } from "@/lib/household";
 import { getUser } from "@/lib/supabase/auth";
+import { householdErrorResponse } from "../../errors";
 
 /** PATCH /api/households/[id]/preferences — Update household preferences */
 export async function PATCH(
@@ -21,8 +22,6 @@ export async function PATCH(
     const updated = await getHousehold(id);
     return NextResponse.json(updated);
   } catch (error) {
-    console.error("[PATCH /api/households/preferences] Error:", error);
-    const message = error instanceof Error ? error.message : "Failed to update preferences";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return householdErrorResponse(error, "PATCH /api/households/preferences", "Failed to update preferences");
   }
 }

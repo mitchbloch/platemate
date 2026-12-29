@@ -19,8 +19,7 @@ export async function POST(request: NextRequest) {
     const displayName: string | null =
       (typeof body.displayName === "string" && body.displayName.trim()) ||
       user.user_metadata?.full_name ||
-      user.email ||
-      null;
+      null; // never the email: other members and shared links show this name
 
     // Atomic join via SECURITY DEFINER RPC: validates the code + expiry,
     // adds membership, and updates the profile. A direct lookup can't work
