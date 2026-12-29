@@ -92,7 +92,7 @@ Full spec and root-cause table: `tasks/phase8_qol_and_features.md`.
 ## Phase 9: Recipe Import Pipeline — Design Decisions
 Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - **Layered extraction, one Claude call**: deterministic extraction first (schema.org Recipe JSON-LD on sites; caption + auto-transcript on TikTok/YouTube; Pinterest follows the pin to its source), then a single Claude call normalizes it (shopping names, categories, nutrition fill-in). Site-provided nutrition is used as given.
-- **Transcripts always included** for TikTok so spoken-only recipes import; best-effort with a short timeout. YouTube sends its full description only — its transcripts sit behind a bot check we don't defeat.
+- **Transcripts always included** for TikTok so spoken-only recipes import; best-effort with a short timeout. YouTube sends its full description only — its transcripts sit behind a bot check we don't defeat. When the description has no recipe, the same creator's TikTok is used if it clearly matches.
 - **Respect blocks**: sites that refuse automated access (Cloudflare challenges, publisher blocks) and private posts get a clear message and drop the user into Paste Text with the link kept — never bypassed. Requests identify honestly as Platemate, make exactly one fetch per pasted link, and never retry under another identity.
 - **Screenshot import**: up to 5 screenshots/photos (caption, recipe card, cookbook page) in Paste Text mode, read in the same single call, downscaled in the browser, never stored. This is also the fallback for Instagram and blocked sites.
 - **No invented recipes**: when the source has no recipe ("recipe in bio"), import says so instead of guessing.

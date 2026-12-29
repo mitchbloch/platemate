@@ -217,12 +217,12 @@ describe("RecipeForm — screenshots", () => {
 
   it("keeps attached screenshots after a no-recipe answer so the user can add more", async () => {
     responses["/api/recipes/parse-text"] = () =>
-      json({ error: "Couldn't find a full recipe there (it may be behind a paywall).", reason: "no_recipe", canPaste: true, sourceUrl: null }, 422);
+      json({ error: "Couldn't find a full recipe in that.", reason: "no_recipe", canPaste: true, sourceUrl: null }, 422);
     const user = await openPasteText();
     await user.upload(screen.getByLabelText(/Add screenshots/), [png("teaser.png")]);
     await user.click(screen.getByRole("button", { name: "Import Recipe" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Couldn't find a full recipe there (it may be behind a paywall). Check the text and screenshots below, or import a smaller part.",
+      "Couldn't find a full recipe in that. Check the text and screenshots below, or import a smaller part.",
     );
     expect(screen.getByAltText("Attached screenshot 1")).toBeInTheDocument();
   });

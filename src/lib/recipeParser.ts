@@ -83,7 +83,8 @@ export const RECIPE_JSON_SCHEMA = {
 
 /** What only an import returns: whether the servings were in the source and,
  *  for structured data, which ingredient line each ingredient came from
- *  instead of a copy of it. Copying made long recipes run out of time.
+ *  instead of a copy of it. The saved line is then the
+ *  page's own, and it shows which lines were left out.
  *  Answers follow the order of the properties, so ingredients stay ahead of
  *  the nutrition that is estimated from them. */
 function importSchema(numberedLines: boolean) {

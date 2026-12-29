@@ -27,6 +27,17 @@ const FAILURE_MESSAGES: Record<ImportFailureReason, string> = {
   refused: "The assistant couldn't read that content.",
 };
 
+/** "No recipe" where a paywall can't be the reason */
+const IN_VIDEO = "That video's caption or description doesn't include the full recipe.";
+const IN_USER_CONTENT = "Couldn't find a full recipe in that.";
+const NO_RECIPE_MESSAGES: Record<string, string | undefined> = {
+  tiktok: IN_VIDEO,
+  youtube: IN_VIDEO,
+  instagram: IN_VIDEO,
+  text: IN_USER_CONTENT,
+  screenshots: IN_USER_CONTENT,
+};
+
 /** For everything the user can't act on; the cause is in the logs */
 const UNEXPECTED_MESSAGE = "Couldn't read the recipe right now — try again in a minute";
 
@@ -66,9 +77,10 @@ export function importErrorResult(
   const ms = Date.now() - ctx.started;
   if (error instanceof ImportFailure) {
     logImport({ source: ctx.source, outcome: "failed", stage: ctx.stage, ms, reason: error.reason, detail: error.detail });
+    const noRecipe = error.reason === "no_recipe" ? NO_RECIPE_MESSAGES[ctx.source] : undefined;
     return {
       status: 422,
-      body: { error: error.message, reason: error.reason, canPaste: true, sourceUrl: ctx.sourceUrl },
+      body: { error: noRecipe ?? error.message, reason: error.reason, canPaste: true, sourceUrl: ctx.sourceUrl },
     };
   }
   logImport({ source: ctx.source, outcome: "error", stage: ctx.stage, ms });

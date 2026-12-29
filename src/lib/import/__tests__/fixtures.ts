@@ -121,13 +121,13 @@ export const YT_WATCH = `https://www.youtube.com/watch?v=${YT_ID}`;
 export const YT_DESCRIPTION =
   "This easy skillet mushroom chicken is dinner in 20 minutes! 🍄 };\n\nIngredients:\n- 2 chicken breasts\n- 8 oz mushrooms\n- 1 cup stock\n\nMethod: sear the chicken, deglaze the pan, add the mushrooms and simmer until done.";
 
-export function youTubePage(opts: { status?: string; reason?: string; description?: string } = {}): string {
+export function youTubePage(opts: { status?: string; reason?: string; title?: string; author?: string; description?: string } = {}): string {
   const player = {
     playabilityStatus: { status: opts.status ?? "OK", ...(opts.reason ? { reason: opts.reason } : {}) },
     videoDetails: {
       videoId: YT_ID,
-      title: "20-Minute Dinner Recipe (Easy Chicken Recipe!) #shorts",
-      author: "The Mediterranean Dish",
+      title: opts.title ?? "20-Minute Dinner Recipe (Easy Chicken Recipe!) #shorts",
+      author: opts.author ?? "The Mediterranean Dish",
       shortDescription: opts.description ?? YT_DESCRIPTION,
     },
     captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: "/api/timedtext?v=x&exp=xpe", kind: "asr" }] } },
