@@ -144,6 +144,7 @@ create table recipe_shares (
 );
 create unique index recipe_shares_active_unique on recipe_shares(recipe_id, created_by) where revoked_at is null;
 -- RLS: household members select/insert/update (same user_household_ids() pattern)
+-- Since migration 022: the recipe must belong to household_id, and only revoked_at can be updated
 ```
 - `get_shared_recipe(token_input text)` — SECURITY DEFINER, callable by `anon`: returns `null` if missing/revoked; otherwise increments `view_count` and returns a jsonb of the recipe's public fields (no `household_id`, no ids of other tables) plus the sharer's display name.
 - `save_shared_recipe(token_input text)` — SECURITY DEFINER, authenticated only: copies the recipe into the caller's active household (checked for membership) **and** increments `save_count` in one call, returning `{ recipeId, existing }`. Replaced the spec's separate `record_share_save` after review: a standalone counter could be inflated by any signed-in user calling the RPC directly; tying the count to the copy makes it trustworthy.

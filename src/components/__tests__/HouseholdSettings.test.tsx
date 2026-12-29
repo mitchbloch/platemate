@@ -61,3 +61,57 @@ describe("HouseholdSettings autosave", () => {
     expect(patches[0].body).toEqual({ groceryStores: ["trader-joes"], defaultStore: "trader-joes" });
   });
 });
+
+describe("HouseholdSettings members and invite code", () => {
+  const partner: HouseholdMember = { ...admin, id: "m2", userId: "u2", role: "member", displayName: null };
+  let calls: string[];
+  let reply: () => Response;
+
+  beforeEach(() => {
+    calls = [];
+    reply = () => new Response(JSON.stringify({ success: true, inviteCode: "NEW456" }), { status: 200 });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method) return new Response(JSON.stringify([admin, partner]), { status: 200 });
+      calls.push(`${init.method} ${url}`);
+      return reply();
+    }));
+    vi.stubGlobal("confirm", () => true);
+    vi.stubGlobal("alert", vi.fn());
+  });
+
+  it("shows the invite code to admins only", async () => {
+    const { unmount } = render(<HouseholdSettings household={household} currentUserId="u1" />);
+    expect(await screen.findByText("ABC123")).toBeInTheDocument();
+    unmount();
+
+    render(<HouseholdSettings household={household} currentUserId="u2" />);
+    await screen.findByText("Sam");
+    expect(screen.queryByText("ABC123")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New code" })).not.toBeInTheDocument();
+  });
+
+  it("replaces the code on request", async () => {
+    render(<HouseholdSettings household={household} currentUserId="u1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "New code" }));
+    expect(await screen.findByText("NEW456")).toBeInTheDocument();
+    expect(calls).toEqual(["POST /api/households/h1/invite-code"]);
+  });
+
+  it("removes a member and shows the code that came with it", async () => {
+    render(<HouseholdSettings household={household} currentUserId="u1" />);
+    expect(await screen.findByText("Unnamed member")).toBeInTheDocument(); // no name: not an id or email
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("NEW456")).toBeInTheDocument();
+    expect(screen.queryByText("Unnamed member")).not.toBeInTheDocument();
+    expect(calls).toEqual(["DELETE /api/households/h1/members/u2"]);
+  });
+
+  it("explains a refusal and changes nothing", async () => {
+    reply = () => new Response(JSON.stringify({ error: "A household needs at least one admin" }), { status: 409 });
+    render(<HouseholdSettings household={household} currentUserId="u1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("A household needs at least one admin"));
+    expect(screen.getByText("Unnamed member")).toBeInTheDocument();
+    expect(screen.getByText("ABC123")).toBeInTheDocument();
+  });
+});

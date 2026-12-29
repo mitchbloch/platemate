@@ -177,7 +177,6 @@ Full-codebase review (elite-engineer standard): bugs, security holes, real-use b
 ### Known-minor (deliberately not fixed)
 - Array-index React keys in RecipeForm/RecipeDetail ingredient rows (focus-loss UX nit; values stay correct)
 - Narrow realtime channel leak on rapid tab-visibility flapping (handlers are idempotent; no data impact)
-- `platemate-has-household` cookie can be stale up to 24h after leaving a household (server components still redirect correctly)
 
 ### ⚠️ Deploy ordering
 Migrations **014 + 015 must be applied to Supabase before deploying** this code — the join route now calls `join_household_by_code`, which doesn't exist until 014 runs.
@@ -249,7 +248,7 @@ Spec: [phase8_qol_and_features.md](phase8_qol_and_features.md). One PR per batch
 - [x] Enhancement (user, 2026-09-19): plan picker rows link to the recipe detail page; picker state (open/query/filters) mirrored into the URL by the new shared `useUrlMirror` hook (RecipeLibrary refactored onto it); detail page shows "← Back to plan" via a same-origin-checked `?from=` param (+4 planner tests, +2 navigation tests)
 
 ### 8D: Share
-- [x] D1 Migration 016 `recipe_shares` (unique active row per recipe+sharer, RLS, no delete) + `get_shared_recipe` (anon, returns public fields only, bumps view_count) / `record_share_save` (authenticated) — **apply before merge**
+- [x] D1 Migration 016 `recipe_shares` (unique active row per recipe+sharer, RLS, no delete) + `get_shared_recipe` (anon, returns public fields only, bumps view_count) / `save_shared_recipe` (authenticated) — **apply before merge**
 - [x] D2 Public `/r/[token]` page (OG metadata, memoized RPC call so metadata + page = one view, not-found page, sticky Save CTA); `/api/share/[token]/save` (409 with the existing id when already owned; count is best-effort); `/api/recipes/[id]/share` GET/POST/DELETE; middleware `/r/*` public + `next` carried through login and household redirects; login/signup honor `next` end to end
 - [x] D3 `ShareRecipeButton` (native share sheet → copy-link fallback, Copy as text, Copy link, Stop sharing with revert, view/save counts); `formatRecipeAsText`; tests: share text, tokens/row mapping + malformed tokens, middleware public route + next, SaveSharedRecipe (4), ShareRecipeButton (4), save route (5)
 - [x] PRs #37 + #38 merged 2026-09-19. HOTFIX: every real share link crashed the page — `get_shared_recipe` coerced `dietary_flags` (jsonb) as `text[]`; my live check only used a bogus token, which returns before that line. Migration 017 redefines the function (applied via CLI, production link verified 200). Lesson: probe RPCs with a real row, not just the miss path
@@ -326,8 +325,16 @@ Branch `feature/backups-and-health`.
 - [x] Nightly encrypted backup in the private repo `mitchbloch/platemate-backups`, with a restore check on every run; first real run passed 2026-12-29
 - [x] Current schema saved with every backup; `docs/RUNBOOK.md` says how to rebuild from it
 - [x] `/api/health` behind its own key, checked daily from the backups repo
-- [ ] USER: open one backup with the key from the password manager
-- [ ] USER: set `HEALTH_CHECK_KEY` in Vercel and GitHub before merging
+- [x] Backup opened with the key from the password manager; health key set; merged 2026-12-29 (PR #50) and the first live check passed
+
+### S3: Sharing and membership
+Branch `feature/sharing-and-membership`.
+- [x] Migration 022: share links tied to the recipe's household, no email addresses on shared pages, always one admin, removal changes the invite code
+- [x] Fixed: promoting, demoting and removing members always failed (policy recursion)
+- [x] Settings: "New code" button, invite code for admins only, clear reasons when a change is refused
+- [x] Tests, including the real migration; also run once against the production schema
+- [x] Migration 022 applied 2026-12-29
+- [ ] USER: promote and demote a member on the live site
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness

@@ -8,6 +8,15 @@ import type {
   NutritionPriority,
 } from "./types";
 
+/** The change matched no row: row security hides rows the caller may not
+ *  change, so the database reports success with nothing updated. */
+export class NotAllowedError extends Error {
+  constructor() {
+    super("Not allowed");
+    this.name = "NotAllowedError";
+  }
+}
+
 /** Convert Supabase row to Household */
 function rowToHousehold(row: Record<string, unknown>): Household {
   return {
@@ -101,12 +110,17 @@ export async function updateHouseholdPreferences(
   if (preferences.groceryCategories !== undefined) row.grocery_categories = preferences.groceryCategories;
   if (preferences.nutritionPriorities !== undefined) row.nutrition_priorities = preferences.nutritionPriorities;
 
-  const { error } = await supabase
+  // An empty update returns no rows, which would look like "not allowed"
+  if (Object.keys(row).length === 0) return;
+
+  const { data, error } = await supabase
     .from("households")
     .update(row)
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) throw error;
+  if (data.length === 0) throw new NotAllowedError();
 }
 
 // ── Invite Codes ──
@@ -170,24 +184,28 @@ export async function updateMemberRole(
   role: "admin" | "member",
 ): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("household_members")
     .update({ role })
     .eq("household_id", householdId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .select("user_id");
 
   if (error) throw error;
+  if (data.length === 0) throw new NotAllowedError();
 }
 
-export async function removeMember(householdId: string, userId: string): Promise<void> {
+/** Remove a member, or leave. Also changes the invite code, so the old one
+ *  can't be used to come back. Returns the new code, or null when leaving. */
+export async function removeMember(householdId: string, userId: string): Promise<string | null> {
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("household_members")
-    .delete()
-    .eq("household_id", householdId)
-    .eq("user_id", userId);
+  const { data, error } = await supabase.rpc("remove_household_member", {
+    p_household: householdId,
+    p_user: userId,
+  });
 
   if (error) throw error;
+  return data as string | null;
 }
 
 // ── Email Invites ──

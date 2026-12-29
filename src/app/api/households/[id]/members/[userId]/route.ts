@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { removeMember, updateMemberRole } from "@/lib/household";
 import { getUser } from "@/lib/supabase/auth";
+import { householdErrorResponse } from "../../../errors";
 
 /** PATCH /api/households/[id]/members/[userId] — Update a member's role */
 export async function PATCH(
@@ -25,9 +26,7 @@ export async function PATCH(
     await updateMemberRole(id, userId, body.role);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[PATCH /api/households/members] Error:", error);
-    const message = error instanceof Error ? error.message : "Failed to update member";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return householdErrorResponse(error, "PATCH /api/households/members", "Failed to update member");
   }
 }
 
@@ -43,11 +42,9 @@ export async function DELETE(
     }
 
     const { id, userId } = await params;
-    await removeMember(id, userId);
-    return NextResponse.json({ success: true });
+    const inviteCode = await removeMember(id, userId);
+    return NextResponse.json({ success: true, inviteCode });
   } catch (error) {
-    console.error("[DELETE /api/households/members] Error:", error);
-    const message = error instanceof Error ? error.message : "Failed to remove member";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return householdErrorResponse(error, "DELETE /api/households/members", "Failed to remove member");
   }
 }
