@@ -133,10 +133,13 @@ export async function createRecipe(recipe: NewRecipe): Promise<string> {
   return data.id;
 }
 
+/** With `expectedUpdatedAt`, only if the recipe is still that version.
+ *  Returns whether anything was updated. */
 export async function updateRecipe(
   id: string,
   updates: Partial<ParsedRecipe & SavedFields>,
-): Promise<void> {
+  expectedUpdatedAt?: string,
+): Promise<boolean> {
   const supabase = await createClient();
 
   const row: Record<string, unknown> = {};
@@ -158,12 +161,12 @@ export async function updateRecipe(
   if (updates.imageUrl !== undefined) row.image_url = updates.imageUrl;
   if (updates.isSlowCooker !== undefined) row.is_slow_cooker = updates.isSlowCooker;
 
-  const { error } = await supabase
-    .from("recipes")
-    .update(row)
-    .eq("id", id);
+  let query = supabase.from("recipes").update(row).eq("id", id);
+  if (expectedUpdatedAt !== undefined) query = query.eq("updated_at", expectedUpdatedAt);
+  const { data, error } = await query.select("id");
 
   if (error) throw error;
+  return data.length > 0;
 }
 
 export async function deleteRecipe(id: string): Promise<void> {

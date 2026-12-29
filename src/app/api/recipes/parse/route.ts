@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { authErrorResponse } from "@/lib/apiError";
 import { parseRecipe } from "@/lib/recipeParser";
 import { EXTRACT_BUDGET_MS, IMPORT_BUDGET_MS, extractImportSource } from "@/lib/import";
 import { detectSource, stripTracking } from "@/lib/import/platforms";
@@ -54,6 +55,8 @@ export async function POST(request: NextRequest) {
     // is what the recipe saves as its source
     return NextResponse.json({ ...parsed, sourceUrl: extracted.sourceUrl, sameName: duplicates.sameName(parsed.title) });
   } catch (error) {
+    const authError = authErrorResponse(error);
+    if (authError) return authError;
     const { status, body } = importErrorResult(error, { source, stage, started, sourceUrl: stripTracking(url) });
     return NextResponse.json(body, { status });
   }

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function PlanPage() {
   const { weekStart, currentWeek } = await getDefaultWeek();
 
-  const [recipes, { plan, meals }, lastCookedDates, ratings, household, listPlan] = await Promise.all([
+  const [recipes, { meals }, lastCookedDates, ratings, household, listPlan] = await Promise.all([
     listRecipes(),
     getMealPlanWithRecipes(weekStart),
     getLastCookedDates(),
@@ -32,7 +32,6 @@ export default async function PlanPage() {
         <Suspense>
           <WeeklyPlanner
             initialRecipes={recipes}
-            initialPlan={plan}
             initialMeals={meals}
             initialListPlan={listPlan}
             initialWeekStart={weekStart}

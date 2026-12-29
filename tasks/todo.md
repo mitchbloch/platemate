@@ -380,7 +380,7 @@ Merged 2026-12-29 (PR #56). Migration 024 applied.
 - [ ] USER: check one real week on two phones
 
 ### Batch 5: Shop mode in the store
-Branch `feature/shop-mode`. No migration.
+Merged 2026-12-29 (PR #57). No migration.
 - [x] Screen stays on in Shop mode
 - [x] Checked items collapse at the end of their section
 - [x] Larger rows; real checkbox labels
@@ -388,8 +388,16 @@ Branch `feature/shop-mode`. No migration.
 - [ ] USER: try it on both phones
 - [ ] Not done: keeping a copy of the list for opening the app with no connection
 
+### Batch 6: Planning and recipe safety
+Branch `feature/week-and-recipe-safety`. No migration.
+- [x] Plan: load errors with Retry, instant adds, no results on the wrong week, messages instead of alerts
+- [x] Recipes: warn before overwriting someone's edit; say what deleting removes
+- [x] Accounts without a household go to household setup
+- [x] Home shows this week
+- [ ] USER: try it on the live site
+
 ### Later batches
-- [ ] Batches 6 to 10: week handling, imports, performance, nutrition depth, cook mode
+- [ ] Batches 7 to 10: imports, performance, nutrition depth, cook mode
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
 Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).

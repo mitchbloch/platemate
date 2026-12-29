@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getGeneration, markGenerationSaved } from "@/lib/recipeGenerations";
 import { createRecipe } from "@/lib/recipes";
 import { validateRecipeCreate } from "@/lib/recipeValidation";
@@ -21,7 +22,6 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     await markGenerationSaved(id, recipeId);
     return NextResponse.json({ id: recipeId }, { status: 201 });
   } catch (error) {
-    console.error("[POST /api/generate/[id]/save]", error);
-    return NextResponse.json({ error: "Couldn't save the recipe — please try again" }, { status: 500 });
+    return apiError(error, "Couldn't save the recipe — please try again");
   }
 }

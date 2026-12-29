@@ -28,6 +28,7 @@ const answer = (data: unknown) => ({ stop_reason: "end_turn", content: [{ type: 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getRecipe.mockResolvedValue(recipe);
+  mocks.updateRecipe.mockResolvedValue(true);
   mocks.consumeAiQuota.mockResolvedValue(null);
   mocks.create.mockResolvedValue(answer({ ...nutrition, calories: 410 }));
   vi.spyOn(console, "error").mockImplementation(() => {});

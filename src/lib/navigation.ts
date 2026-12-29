@@ -21,5 +21,6 @@ export function backLinkFor(from: unknown): { href: string; label: string } {
   const href = safeInternalPath(from);
   if (href?.startsWith("/plan")) return { href, label: "Back to plan" };
   if (href?.startsWith("/grocery")) return { href, label: "Back to grocery list" };
+  if (href === "/") return { href, label: "Back to home" };
   return { href: "/recipes", label: "Back to recipes" };
 }

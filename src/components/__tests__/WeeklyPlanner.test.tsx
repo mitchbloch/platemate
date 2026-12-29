@@ -26,7 +26,7 @@ const recipes = [recipe("r1", "Chicken Tacos", { cuisine: "mexican" }), recipe("
 
 function renderPlanner() {
   return render(
-    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialListPlan={{ builtFrom: null, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{ r2: 4 }} householdSize={2} />,
+    <WeeklyPlanner initialRecipes={recipes} initialMeals={[]} initialListPlan={{ builtFrom: null, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{ r2: 4 }} householdSize={2} />,
   );
 }
 
@@ -93,7 +93,7 @@ describe("WeeklyPlanner nutrition", () => {
   const meal = { id: "m1", householdId: "h", mealPlanId: "p", recipeId: "r3", dayOfWeek: 0, mealType: "dinner" as const, servingsOverride: null, recipe: rich };
   const renderWeek = (over: Partial<typeof meal> = {}) =>
     render(
-      <WeeklyPlanner initialRecipes={all} initialPlan={null} initialMeals={[{ ...meal, ...over }]} initialListPlan={{ builtFrom: null, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
+      <WeeklyPlanner initialRecipes={all} initialMeals={[{ ...meal, ...over }]} initialListPlan={{ builtFrom: null, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
     );
 
   beforeEach(() => window.history.replaceState(null, "", "/plan"));

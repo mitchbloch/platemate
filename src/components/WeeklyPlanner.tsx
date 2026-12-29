@@ -4,16 +4,18 @@ import { useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useListPlan } from "@/hooks/useListPlan";
+import { apiFetch } from "@/lib/apiFetch";
 import { useUrlMirror } from "@/hooks/useUrlMirror";
 import { isListOutdated, planSnapshot, type ListPlan } from "@/lib/listPlan";
 import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
-import type { Recipe, MealPlan, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
+import type { Recipe, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
 import { suggestRecipes } from "@/lib/recommendations";
 import { compareHeartHealthy } from "@/lib/nutritionChecks";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
 import { matchesRatingFilter, RATING_FILTERS, parseRatingFilter, type RatingAverages } from "@/lib/ratings";
+import { ToastContainer, useToast } from "./Toast";
 import AverageRating from "./AverageRating";
 import FilterSelect from "./FilterSelect";
 import RecipeSearchInput from "./RecipeSearchInput";
@@ -21,11 +23,13 @@ import ServingsStepper from "./ServingsStepper";
 import NutritionBadge from "./NutritionBadge";
 import WeeklyNutritionSummary from "./WeeklyNutritionSummary";
 
+/** For saves: a slow connection gets longer than when loading. */
+const SAVE_TIMEOUT_MS = 20_000;
+
 type MealWithRecipe = MealPlanRecipe & { recipe: Recipe };
 
 interface WeeklyPlannerProps {
   initialRecipes: Recipe[];
-  initialPlan: MealPlan | null;
   initialMeals: MealWithRecipe[];
   initialListPlan: ListPlan;
   initialWeekStart: string;
@@ -45,7 +49,6 @@ const MEAL_TYPE_FILTERS = [["all", "All Types"], ...Object.entries(MEAL_TYPE_LAB
 
 export default function WeeklyPlanner({
   initialRecipes,
-  initialPlan,
   initialMeals,
   initialListPlan,
   initialWeekStart,
@@ -55,11 +58,12 @@ export default function WeeklyPlanner({
   householdSize,
 }: WeeklyPlannerProps) {
   const [weekStart, setWeekStart] = useState(initialWeekStart);
-  const [plan, setPlan] = useState<MealPlan | null>(initialPlan);
   const [meals, setMeals] = useState<MealWithRecipe[]>(initialMeals);
   const [recipes] = useState<Recipe[]>(initialRecipes);
   const [lastCookedDates, setLastCookedDates] = useState(initialLastCookedDates);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { toasts, showToast } = useToast();
 
   // Picker state lives in the URL (?add=1&q=&cuisine=&type=&rating=&sort=) so that opening
   // a recipe from the picker and coming back lands you where you were.
@@ -160,25 +164,29 @@ export default function WeeklyPlanner({
   // state after the user has navigated again.
   const fetchSeq = useRef(0);
 
+  /** The week on screen, for work that finishes later. */
+  const weekRef = useRef(initialWeekStart);
+
   const fetchWeekData = useCallback(async (week: string) => {
     const token = ++fetchSeq.current;
+    weekRef.current = week;
     setLoading(true);
-    try {
-      const res = await fetch(`/api/meal-plans?week=${week}`);
-      if (!res.ok) throw new Error("Failed to fetch");
-      const data = await res.json();
-      if (token !== fetchSeq.current) return; // stale — a newer navigation won
-      setPlan(data.plan);
-      setMeals(data.meals);
-      rememberWeek(week);
-    } catch {
-      if (token !== fetchSeq.current) return;
-      setPlan(null);
-      setMeals([]);
-    } finally {
-      if (token === fetchSeq.current) setLoading(false);
-    }
+    setLoadFailed(false);
+    const { data } = await apiFetch<{ meals: MealWithRecipe[] }>(`/api/meal-plans?week=${week}`);
+    if (token !== fetchSeq.current) return; // stale — a newer navigation won
+    setLoading(false);
+    setMeals(data?.meals ?? []);
+    setLoadFailed(!data);
+    if (data) rememberWeek(week);
   }, []);
+
+  /** Apply the result of a change, made when `fetchSeq` was `seen`, to the
+   *  view it was made in. Another week is left alone; the same week opened
+   *  again may have loaded from before the change, so it loads once more. */
+  function settle(week: string, seen: number, apply: () => void) {
+    if (seen === fetchSeq.current) apply();
+    else if (week === weekRef.current) void fetchWeekData(week);
+  }
 
   const checkPreviousWeek = useCallback(async (prevWeek: string) => {
     try {
@@ -193,7 +201,7 @@ export default function WeeklyPlanner({
           const alreadyLogged = data.meals.every(
             (m: MealWithRecipe) => history[m.recipeId] === prevWeek,
           );
-          if (!alreadyLogged) {
+          if (!alreadyLogged && weekRef.current === shiftWeek(prevWeek, 1)) {
             setCompleteMeals(data.meals);
             setCheckedRecipeIds(new Set(data.meals.map((m: MealWithRecipe) => m.recipeId)));
             setShowCompletePrompt(true);
@@ -231,71 +239,56 @@ export default function WeeklyPlanner({
 
   async function addMeal(recipe: Recipe) {
     if (adding.has(recipe.id)) return; // request already in flight
+    const seen = fetchSeq.current;
     setAdding((prev) => new Set(prev).add(recipe.id));
-    try {
-      const res = await fetch("/api/meal-plans/recipes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          weekStart,
-          recipeId: recipe.id,
-          mealType: recipe.mealType,
-        }),
-      });
-      if (!res.ok) throw new Error("Failed to add");
-      const data = await res.json();
+    // Shown at once; saving gives it its real ID
+    const meal: MealWithRecipe = {
+      id: `adding-${recipe.id}`,
+      householdId: "",
+      mealPlanId: "",
+      recipeId: recipe.id,
+      dayOfWeek: 0,
+      mealType: recipe.mealType,
+      servingsOverride: null,
+      recipe,
+    };
+    setMeals((prev) => [...prev, meal]);
 
-      // Optimistic update
-      if (!plan) {
-        setPlan({
-          id: data.planId,
-          householdId: "",
-          weekStart,
-          notes: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-      }
-      // Someone may have planned it already: then this is that meal
-      setMeals((prev) => [
-        ...prev.filter((m) => m.id !== data.id),
-        {
-          id: data.id,
-          householdId: "",
-          mealPlanId: data.planId,
-          recipeId: recipe.id,
-          dayOfWeek: 0,
-          mealType: data.mealType,
-          servingsOverride: data.servingsOverride,
-          recipe,
-        },
-      ]);
-    } catch {
-      alert("Failed to add meal");
-    } finally {
-      setAdding((prev) => {
-        const next = new Set(prev);
-        next.delete(recipe.id);
-        return next;
-      });
-    }
+    const { data, error } = await apiFetch<Pick<MealPlanRecipe, "id" | "mealType" | "servingsOverride"> & { planId: string }>(
+      "/api/meal-plans/recipes",
+      { method: "POST", body: { weekStart, recipeId: recipe.id, mealType: recipe.mealType }, timeoutMs: SAVE_TIMEOUT_MS },
+    );
+    setAdding((prev) => {
+      const next = new Set(prev);
+      next.delete(recipe.id);
+      return next;
+    });
+    settle(weekStart, seen, () =>
+      setMeals((prev) =>
+        prev.flatMap((m) => {
+          if (m.id !== meal.id) return [m];
+          // Someone may have planned it already: then this is that meal
+          return data ? [{ ...meal, id: data.id, mealPlanId: data.planId, mealType: data.mealType, servingsOverride: data.servingsOverride }] : [];
+        }),
+      ),
+    );
+    if (!data) showToast(`Couldn't add "${recipe.title}". ${error}.`);
   }
 
-  async function removeMeal(mealPlanRecipe: MealWithRecipe) {
-    // Optimistic removal
-    setMeals((prev) => prev.filter((m) => m.id !== mealPlanRecipe.id));
+  async function removeMeal(meal: MealWithRecipe) {
+    const seen = fetchSeq.current;
+    const index = meals.findIndex((m) => m.id === meal.id);
+    setMeals((prev) => prev.filter((m) => m.id !== meal.id));
 
-    try {
-      const res = await fetch(
-        `/api/meal-plans/${mealPlanRecipe.mealPlanId}/recipes/${mealPlanRecipe.id}`,
-        { method: "DELETE" },
-      );
-      if (!res.ok) throw new Error("Failed to remove");
-    } catch {
-      // Revert on failure
-      setMeals((prev) => [...prev, mealPlanRecipe]);
-      alert("Failed to remove meal");
-    }
+    const { ok } = await apiFetch(`/api/meal-plans/${meal.mealPlanId}/recipes/${meal.id}`, {
+      method: "DELETE",
+      timeoutMs: SAVE_TIMEOUT_MS,
+    });
+    settle(weekStart, seen, () => {
+      // Back where it was
+      if (!ok) setMeals((prev) => [...prev.slice(0, index), meal, ...prev.slice(index)]);
+    });
+    if (!ok) showToast(`Couldn't remove "${meal.recipe.title}". Try again.`);
   }
 
   // ── Servings ──
@@ -317,25 +310,24 @@ export default function WeeklyPlanner({
       return;
     }
     const save = { saved: meal.servingsOverride, wanted };
+    const seen = fetchSeq.current;
     servingsSaves.current.set(meal.id, save);
-    try {
-      while (save.saved !== save.wanted) {
-        const sending = save.wanted;
-        const res = await fetch(`/api/meal-plans/${meal.mealPlanId}/recipes/${meal.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ servings: sending }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error);
-        save.saved = sending;
-      }
-    } catch (err) {
-      show(save.saved);
-      alert((err instanceof Error && err.message) || "Couldn't change the servings");
-    } finally {
-      servingsSaves.current.delete(meal.id);
+    let failure: string | null = null;
+    while (save.saved !== save.wanted && !failure) {
+      const sending = save.wanted;
+      const { ok, error } = await apiFetch(`/api/meal-plans/${meal.mealPlanId}/recipes/${meal.id}`, {
+        method: "PATCH",
+        body: { servings: sending },
+        timeoutMs: SAVE_TIMEOUT_MS,
+      });
+      if (ok) save.saved = sending;
+      else failure = error ?? "Couldn't change the servings";
     }
+    servingsSaves.current.delete(meal.id);
+    settle(weekStart, seen, () => {
+      if (failure) show(save.saved);
+    });
+    if (failure) showToast(failure);
   }
 
   // ── Complete Week ──
@@ -366,9 +358,9 @@ export default function WeeklyPlanner({
 
       setShowCompletePrompt(false);
       setCompleteMeals([]);
-      alert(`Logged ${data.logged} recipe${data.logged === 1 ? "" : "s"} to history!`);
+      showToast(`Logged ${data.logged} recipe${data.logged === 1 ? "" : "s"} to history`, "success");
     } catch {
-      alert("Failed to log history");
+      showToast("Failed to log history");
     } finally {
       setCompleting(false);
     }
@@ -398,6 +390,7 @@ export default function WeeklyPlanner({
 
   return (
     <div className="space-y-6">
+      <ToastContainer toasts={toasts} />
       {/* Week Header */}
       <div className="flex items-center justify-between">
         <button
@@ -474,7 +467,20 @@ export default function WeeklyPlanner({
         </div>
       )}
 
-      {!loading && (
+      {!loading && loadFailed && (
+        <div role="alert" className="rounded-2xl border border-danger-light bg-danger-light/50 px-4 py-8 text-center">
+          <p className="text-text">Couldn&apos;t load this week.</p>
+          <p className="mt-1 text-sm text-text-secondary">Check your connection. Your plan is still saved.</p>
+          <button
+            onClick={() => fetchWeekData(weekStart)}
+            className="mt-4 min-h-11 rounded-lg bg-primary px-4 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!loading && !loadFailed && (
         <>
           {listOutdated ? (
             <div role="status" className="rounded-2xl border border-gold-light bg-gold-light/50 p-4 text-sm text-text">
@@ -509,6 +515,7 @@ export default function WeeklyPlanner({
                         <MealCard
                           key={meal.id}
                           meal={meal}
+                          saving={!meal.mealPlanId}
                           href={recipeHref(meal.recipeId, meal.servingsOverride)}
                           onRemove={() => removeMeal(meal)}
                           onServings={(servings) => changeServings(meal, servings)}
@@ -715,18 +722,21 @@ export default function WeeklyPlanner({
 
 function MealCard({
   meal,
+  saving,
   href,
   onRemove,
   onServings,
 }: {
   meal: MealWithRecipe;
+  /** Not in the plan yet, so nothing on it can be changed */
+  saving: boolean;
   href: string;
   onRemove: () => void;
   onServings: (servings: number) => void;
 }) {
   const r = meal.recipe;
   return (
-    <div className="card-hover relative rounded-2xl border border-border bg-surface p-4 shadow-warm">
+    <div inert={saving} className={`card-hover relative rounded-2xl border border-border bg-surface p-4 shadow-warm ${saving ? "opacity-60" : ""}`}>
       <button
         onClick={onRemove}
         className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-2xl text-lg text-text-muted transition-colors hover:bg-border-light hover:text-danger focus:outline-none focus:ring-2 focus:ring-danger"

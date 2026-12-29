@@ -109,6 +109,14 @@ Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
 - **Servings per planned meal**: a planned recipe can make more or fewer servings that week (Double, or one at a time) without changing the saved recipe. Grocery amounts and weekly nutrition follow. Changing it after the list was made offers to update the list (Phase 4). The recipe page scales ingredient amounts the same way; the text of the steps, cooking times and pan sizes are not scaled, and the page says so.
 - **Ratings**: 1-5 stars per person; the household average drives the stars, filter and sort when picking meals.
 
+## Home, Planning and Recipe Safety — Design Decisions
+- **Home shows this week**: the calendar week's meals, how far the shopping is ("12 of 30 checked"), and whether the list still has to be made or updated. Once this week's shop is completed it also says what is planned for next week. A household without recipes sees three first steps: import a recipe, plan the week, make the grocery list.
+- **A week that can't be loaded says so**, with Retry. It never looks like an empty week.
+- **Adding a meal shows at once** and is taken back, with a message, if it can't be saved. A failed removal puts the meal back where it was. A result that arrives after moving to another week never changes the week on screen.
+- **Two people editing one recipe**: saving over a version you haven't seen is stopped. Your edits stay on screen, and you choose: see theirs, or save yours anyway.
+- **Deleting a recipe says what goes with it**: planned weeks, cook history, ratings and the shared link.
+- **Signed in without a household**: requests answer 409 with `reason: "no_household"`, and the app opens household setup.
+
 ## Success Metrics
 - Can import a recipe from any major cooking site in <10 seconds
 - Imports are complete: every ingredient and step the source lists (structured data preferred over page text)

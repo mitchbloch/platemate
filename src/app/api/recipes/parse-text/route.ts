@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { authErrorResponse } from "@/lib/apiError";
 import { parseRecipeFromUserInput } from "@/lib/recipeParser";
 import { IMPORT_BUDGET_MS } from "@/lib/import";
 import { createDeadline } from "@/lib/import/fetchPage";
@@ -52,6 +53,8 @@ export async function POST(request: NextRequest) {
     logImport({ source, outcome: "ok", stage: "parse", ms: Date.now() - started });
     return NextResponse.json({ ...parsed, sourceUrl, sameName: duplicates.sameName(parsed.title) });
   } catch (error) {
+    const authError = authErrorResponse(error);
+    if (authError) return authError;
     const { status, body } = importErrorResult(error, { source, stage: "parse", started, sourceUrl });
     return NextResponse.json(body, { status });
   }

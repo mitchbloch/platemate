@@ -8,7 +8,8 @@ export interface ApiResult<T> {
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
-/** JSON fetch that never throws and never hangs. */
+/** JSON fetch that never throws and never hangs. Opens household setup when
+ *  the account has no household. */
 export async function apiFetch<T = unknown>(
   path: string,
   { method = "GET", body, timeoutMs = DEFAULT_TIMEOUT_MS, keepalive }: {
@@ -33,6 +34,10 @@ export async function apiFetch<T = unknown>(
     });
     const data = await res.json().catch(() => null);
     if (res.ok) return { ok: true, status: res.status, data: data as T, error: null };
+    if (data?.reason === "no_household" && window.location.pathname !== "/signup") {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- no router outside components
+      window.location.assign("/signup?step=household");
+    }
     const error = typeof data?.error === "string" ? data.error : `Request failed (${res.status})`;
     return { ok: false, status: res.status, data: null, error };
   } catch {

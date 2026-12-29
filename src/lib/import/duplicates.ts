@@ -1,5 +1,6 @@
 import { listRecipeSources } from "../recipes";
 import { sameRecipeName } from "../recipeSearch";
+import { authFailureOf } from "../supabase/authFailure";
 import type { SavedRecipeRef } from "../types";
 import { detectSource, stripTracking } from "./platforms";
 import { youTubeVideoId } from "./youtube";
@@ -37,6 +38,8 @@ export async function createDuplicateCheck(allowDuplicate: boolean): Promise<Dup
     try {
       library = await listRecipeSources();
     } catch (error) {
+      // Without an account to save to, there is nothing to import for
+      if (authFailureOf(error)) throw error;
       console.error("[import] duplicate check skipped", error);
     }
   }

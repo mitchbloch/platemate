@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { deleteGeneration, getGeneration } from "@/lib/recipeGenerations";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -8,8 +9,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!generation) return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     return NextResponse.json(generation);
   } catch (error) {
-    console.error("[GET /api/generate/[id]]", error);
-    return NextResponse.json({ error: "Couldn't load that conversation" }, { status: 500 });
+    return apiError(error, "Couldn't load that conversation");
   }
 }
 
@@ -23,7 +23,6 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     await deleteGeneration(id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[DELETE /api/generate/[id]]", error);
-    return NextResponse.json({ error: "Couldn't discard that conversation" }, { status: 500 });
+    return apiError(error, "Couldn't discard that conversation");
   }
 }
