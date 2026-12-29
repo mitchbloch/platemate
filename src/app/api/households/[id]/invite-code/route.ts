@@ -17,6 +17,6 @@ export async function POST(
     const { id } = await params;
     return NextResponse.json({ inviteCode: await regenerateInviteCode(id) });
   } catch (error) {
-    return householdErrorResponse(error, "POST /api/households/invite-code", "Failed to change the invite code");
+    return householdErrorResponse(error, "Failed to change the invite code");
   }
 }

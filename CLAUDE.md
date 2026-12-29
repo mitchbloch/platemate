@@ -31,7 +31,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **Grocery rows are keyed by `match_key`** (name + kind of unit) and regenerating is idempotent: `planRegenerate` (`src/lib/groceryRegenerate.ts`, pure) decides what to update, insert and delete; `syncRecipesIntoList` applies it. Never write a recipe's amount into a manual row's `quantity`: it goes in `recipe_quantity`/`recipe_unit`, and `formatItemAmount` shows the total
 - **List out of date**: `grocery_lists.built_from` holds the recipes and servings the list was built from; `useListPlan` compares it with the plan on both pages
 - **App shell**: `/grocery` on phones scrolls inside `.app-shell` with the tab bar docked below, not `position: fixed` (iOS leaves the viewport short after the keyboard closes)
-- **Optimistic UI**: meal add/remove updates state immediately, reverts on API failure
+- **Optimistic UI**: meal add/remove updates state immediately, reverts on API failure. In `WeeklyPlanner` results go through `settle`, which ignores them once another week is shown
 
 ## Conventions
 - `@/*` path alias for `src/`
@@ -40,7 +40,8 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - Tailwind v4 with `@theme inline` for custom colors
 
 - **Recipe data is checked twice**: writes go through `validateRecipeCreate`/`validateRecipeUpdate` (reject what the user can fix, clean the rest); reads go through `cleanStoredRecipe`, since rows can be written around the API. Size limits rise to what a recipe already has, so old recipes stay editable
-- **API errors**: `apiError(error, "Failed to ...")` logs the cause and answers with that message; never return `error.message` from the database
+- **API errors**: `apiError(error, "Failed to ...")` logs the cause and answers with that message; never return `error.message` from the database. Routes that word their own errors call `authErrorResponse(error)` first: the redirects `getActiveHouseholdId` throws for pages become a 401 or a 409 `no_household` there, which `apiFetch` turns into household setup
+- **Recipe edits send `expectedUpdatedAt`**: the update only applies to that version, else 409 `changed`
 
 ## Key Files
 - `src/lib/types.ts` — All domain types, nutrition thresholds
@@ -78,6 +79,8 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/supabase/` — Client (browser), server, middleware, auth helpers
 - `src/components/RecipeDetail.tsx` — Recipe view/edit/delete (client component)
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
+- `src/lib/home.ts` + `src/components/ThisWeek.tsx` — Home page: this week's meals, shopping progress, next week
+- `src/lib/recipeUsage.ts` + `src/lib/deleteWarning.ts` — What deleting a recipe also removes, and how the app says it
 - `src/components/WeeklyPlanner.tsx` — Meal planner (week nav, picker with filters, suggestions, optimistic add/remove)
 - `src/components/WeeklyNutritionSummary.tsx` — This week per person against the budget (full, and one line while picking meals)
 - `supabase/migrations/` — DB schema (001 initial … 016 recipe shares, 017 share RPC jsonb fix, 018 recipe generations, 019 grocery live channel, 020 daily limits on Claude calls, 021 recipe ratings, 022 sharing and membership rules, 023 household size and stale nutrition, 024 grocery rows updated in place)

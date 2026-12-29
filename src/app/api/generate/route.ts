@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import Anthropic from "@anthropic-ai/sdk";
 import { listRecipes } from "@/lib/recipes";
 import { getHousehold } from "@/lib/household";
@@ -42,8 +43,7 @@ export async function GET() {
   try {
     return NextResponse.json(await listActiveGenerations());
   } catch (error) {
-    console.error("[GET /api/generate]", error);
-    return NextResponse.json({ error: "Couldn't load your conversations" }, { status: 500 });
+    return apiError(error, "Couldn't load your conversations");
   }
 }
 
@@ -105,8 +105,6 @@ export async function POST(request: NextRequest) {
     if (error instanceof GenerationConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
-    // Internal detail (Postgres, SDK) stays in the logs
-    console.error("[POST /api/generate]", error);
-    return NextResponse.json({ error: "The assistant couldn't answer right now — please try again" }, { status: 500 });
+    return apiError(error, "The assistant couldn't answer right now — please try again");
   }
 }

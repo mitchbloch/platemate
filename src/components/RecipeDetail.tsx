@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import RecipeEditor, { toEditableRecipe, fromEditableRecipe, type EditableRecipe } from "./RecipeEditor";
 import type { Recipe, RecipeShare } from "@/lib/types";
+import { apiFetch } from "@/lib/apiFetch";
+import { deleteWarning, type RecipeUsage } from "@/lib/deleteWarning";
 import ShareRecipeButton from "./ShareRecipeButton";
 import RecipeContent from "./RecipeContent";
 import RecipeRating from "./RecipeRating";
@@ -15,6 +17,8 @@ import { nutritionWarnings } from "@/lib/nutritionChecks";
 
 const secondaryButton =
   "inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm text-text-secondary transition-colors hover:bg-border-light";
+
+const SAVE_TIMEOUT_MS = 20_000;
 
 export default function RecipeDetail({
   recipe,
@@ -37,42 +41,60 @@ export default function RecipeDetail({
   // Display only: nothing about the saved recipe changes
   const [servings, setServings] = useState(initialServings ?? recipe.servings);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Someone saved another version while this one was being edited
+  const [conflict, setConflict] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The question to confirm, with what else goes; null while not asking */
+  const [deletePrompt, setDeletePrompt] = useState<string | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const router = useRouter();
 
-  async function handleSave() {
+  function stopEditing() {
+    setDraft(null);
+    setSaveError(null);
+    setConflict(false);
+  }
+
+  async function handleSave({ overwrite = false } = {}) {
     if (!draft) return;
     setSaving(true);
     setSaveError(null);
-    try {
-      const res = await fetch(`/api/recipes/${recipe.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fromEditableRecipe(draft)),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to save changes");
-      }
-      setDraft(null);
+    setConflict(false);
+    const { ok, data, status, error } = await apiFetch<{ success: true }>(`/api/recipes/${recipe.id}`, {
+      method: "PATCH",
+      body: { ...fromEditableRecipe(draft), ...(!overwrite && { expectedUpdatedAt: recipe.updatedAt }) },
+      timeoutMs: SAVE_TIMEOUT_MS,
+    });
+    setSaving(false);
+    if (ok && data) {
+      stopEditing();
       router.refresh();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Failed to save changes");
-    } finally {
-      setSaving(false);
+    } else {
+      setSaveError(error ?? "Failed to save changes");
+      setConflict(status === 409);
     }
+  }
+
+  async function askToDelete() {
+    setCheckingUsage(true);
+    setDeleteError(null);
+    const { data } = await apiFetch<RecipeUsage>(`/api/recipes/${recipe.id}/usage`);
+    setCheckingUsage(false);
+    setDeletePrompt(
+      data ? deleteWarning(data) : "Also removes it from any planned weeks, along with its cook history, ratings and shared link.",
+    );
   }
 
   async function handleDelete() {
     setDeleting(true);
-    try {
-      const res = await fetch(`/api/recipes/${recipe.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
+    setDeleteError(null);
+    const { ok } = await apiFetch(`/api/recipes/${recipe.id}`, { method: "DELETE", timeoutMs: SAVE_TIMEOUT_MS });
+    if (ok) {
       router.push("/recipes");
       router.refresh();
-    } catch {
-      alert("Failed to delete recipe");
+    } else {
+      setDeleteError("Couldn't delete the recipe. Try again.");
       setDeleting(false);
     }
   }
@@ -86,12 +108,12 @@ export default function RecipeDetail({
             &larr; {back.label}
           </Link>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setDraft(null)} className={secondaryButton}>
+            <button type="button" onClick={stopEditing} className={secondaryButton}>
               Cancel
             </button>
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave()}
               disabled={saving}
               className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark disabled:opacity-50"
             >
@@ -102,7 +124,24 @@ export default function RecipeDetail({
 
         {saveError && (
           <div role="alert" className="rounded-xl border border-danger-light bg-danger-light/50 p-3 text-sm text-danger">
-            {saveError}
+            <p>{saveError}{conflict && ". Your edits are still here."}</p>
+            {conflict && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopEditing();
+                    router.refresh();
+                  }}
+                  className={`${secondaryButton} bg-surface`}
+                >
+                  Drop mine, show theirs
+                </button>
+                <button type="button" onClick={() => handleSave({ overwrite: true })} className={`${secondaryButton} bg-surface`}>
+                  Save mine anyway
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -123,32 +162,39 @@ export default function RecipeDetail({
           <button type="button" onClick={() => setDraft(toEditableRecipe(recipe))} className={secondaryButton}>
             Edit
           </button>
-          {confirmDelete ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-text-muted">Delete?</span>
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={deleting}
-                className="inline-flex min-h-11 items-center rounded-lg bg-danger px-3 text-sm text-white transition-colors hover:bg-danger/90 disabled:opacity-50"
-              >
-                {deleting ? "..." : "Yes"}
-              </button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className={`${secondaryButton} px-3`}>
-                No
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              className="inline-flex min-h-11 items-center rounded-lg border border-danger-light px-4 text-sm text-danger transition-colors hover:bg-danger-light/50"
-            >
-              Delete
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={askToDelete}
+            disabled={checkingUsage || deletePrompt !== null}
+            className="inline-flex min-h-11 items-center rounded-lg border border-danger-light px-4 text-sm text-danger transition-colors hover:bg-danger-light/50 disabled:opacity-50"
+          >
+            {checkingUsage ? "Checking..." : "Delete"}
+          </button>
         </div>
       </div>
+
+      {deletePrompt !== null && (
+        <div role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-warning" className="mb-4 rounded-2xl border border-danger-light bg-danger-light/50 p-4">
+          <h2 id="delete-title" className="font-medium text-text">Delete this recipe?</h2>
+          <p id="delete-warning" className="mt-1 text-sm text-text">
+            {deletePrompt} This can&apos;t be undone.
+          </p>
+          {deleteError && <p role="alert" className="mt-2 text-sm font-medium text-danger">{deleteError}</p>}
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="inline-flex min-h-11 items-center rounded-lg bg-danger px-4 text-sm font-medium text-white transition-colors hover:bg-danger/90 disabled:opacity-50"
+            >
+              {deleting ? "Deleting..." : "Delete recipe"}
+            </button>
+            <button type="button" autoFocus onClick={() => setDeletePrompt(null)} disabled={deleting} className={`${secondaryButton} bg-surface`}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
 
       <RecipeContent
         recipe={recipe}

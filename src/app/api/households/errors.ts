@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { NotAllowedError } from "@/lib/household";
 
 /** Turn a household failure into something the person can act on. Anything
  *  unexpected is a 500, with the detail only in the logs. */
-export function householdErrorResponse(error: unknown, label: string, fallback: string): NextResponse {
+export function householdErrorResponse(error: unknown, fallback: string): NextResponse {
   const { code, message } = (error ?? {}) as { code?: string; message?: string };
 
   // 42501: insufficient_privilege. regenerate_invite_code raises a plain
@@ -19,6 +20,5 @@ export function householdErrorResponse(error: unknown, label: string, fallback: 
   if (code === "P0002") {
     return NextResponse.json({ error: "That person isn't in this household anymore" }, { status: 404 });
   }
-  console.error(`[${label}]`, error);
-  return NextResponse.json({ error: fallback }, { status: 500 });
+  return apiError(error, fallback);
 }

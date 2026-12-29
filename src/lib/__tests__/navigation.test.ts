@@ -42,6 +42,9 @@ describe("backLinkFor", () => {
   it("returns to the plan page with its picker state when that is where you came from", () => {
     expect(backLinkFor("/plan?add=1&q=tofu")).toEqual({ href: "/plan?add=1&q=tofu", label: "Back to plan" });
   });
+  it("returns home", () => {
+    expect(backLinkFor("/")).toEqual({ href: "/", label: "Back to home" });
+  });
   it("defaults to the recipe library", () => {
     expect(backLinkFor(undefined)).toEqual({ href: "/recipes", label: "Back to recipes" });
     expect(backLinkFor("https://evil.com")).toEqual({ href: "/recipes", label: "Back to recipes" });

@@ -29,7 +29,6 @@ const saves: { url: string; servings: number | null; answer: (body?: object, sta
 beforeEach(() => {
   saves.length = 0;
   window.history.replaceState(null, "", "/plan");
-  vi.stubGlobal("alert", vi.fn());
   vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) =>
     new Promise<Response>((resolve) => {
       if (url.startsWith("/api/grocery-lists/plan")) return resolve(new Response("{}", { status: 500 }));
@@ -46,7 +45,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("servings on the plan", () => {
   const renderPlan = (servingsOverride: number | null = null, builtFrom: PlanSnapshot | null = null) =>
     render(
-      <WeeklyPlanner initialRecipes={[recipe]} initialPlan={null} initialMeals={[{ ...meal, servingsOverride }]} initialListPlan={{ builtFrom, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
+      <WeeklyPlanner initialRecipes={[recipe]} initialMeals={[{ ...meal, servingsOverride }]} initialListPlan={{ builtFrom, planned: {}, completed: false }} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{}} householdSize={2} />,
     );
   const stepper = () => within(screen.getByRole("group", { name: "Servings of Lentil Soup" }));
   const reminder = () => screen.queryByText(/Your plan changed since the grocery list was made/);
@@ -90,7 +89,7 @@ describe("servings on the plan", () => {
     await user.click(stepper().getByRole("button", { name: "Double" }));
     saves[0].answer({ error: "That meal is no longer in the plan" }, 404);
     await waitFor(() => expect(stepper().getByText("2 servings")).toBeInTheDocument());
-    expect(alert).toHaveBeenCalledWith("That meal is no longer in the plan");
+    expect(screen.getByText("That meal is no longer in the plan")).toBeInTheDocument();
   });
 
   it("offers to update an already made grocery list until the servings are put back", async () => {

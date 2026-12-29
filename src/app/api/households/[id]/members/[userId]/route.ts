@@ -26,7 +26,7 @@ export async function PATCH(
     await updateMemberRole(id, userId, body.role);
     return NextResponse.json({ success: true });
   } catch (error) {
-    return householdErrorResponse(error, "PATCH /api/households/members", "Failed to update member");
+    return householdErrorResponse(error, "Failed to update member");
   }
 }
 
@@ -45,6 +45,6 @@ export async function DELETE(
     const inviteCode = await removeMember(id, userId);
     return NextResponse.json({ success: true, inviteCode });
   } catch (error) {
-    return householdErrorResponse(error, "DELETE /api/households/members", "Failed to remove member");
+    return householdErrorResponse(error, "Failed to remove member");
   }
 }

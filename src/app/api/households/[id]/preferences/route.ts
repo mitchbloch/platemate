@@ -26,6 +26,6 @@ export async function PATCH(
     const updated = await getHousehold(id);
     return NextResponse.json(updated);
   } catch (error) {
-    return householdErrorResponse(error, "PATCH /api/households/preferences", "Failed to update preferences");
+    return householdErrorResponse(error, "Failed to update preferences");
   }
 }

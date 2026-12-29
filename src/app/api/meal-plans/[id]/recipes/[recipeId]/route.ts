@@ -23,8 +23,7 @@ export async function PATCH(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[PATCH /api/meal-plans/recipes]", error);
-    return NextResponse.json({ error: "Couldn't change the servings" }, { status: 500 });
+    return apiError(error, "Couldn't change the servings");
   }
 }
 

@@ -1,6 +1,6 @@
 // A small in-memory stand-in for the database's REST API, for tests that run
 // the real supabase-js query builder: createClient(url, key, { global: { fetch: db.fetch } }).
-// Knows eq/in filters, single-row answers, unique keys and upserts. Joined data
+// Knows eq/is/in filters, single-row answers, unique keys and upserts. Joined data
 // is whatever a row holds under that name ({ recipe: {...} }).
 
 export type Row = Record<string, unknown>;
@@ -16,6 +16,7 @@ function matcher(url: URL) {
     filters.every(([path, filter]) => {
       const [, op, value] = /^(\w+)\.(.*)$/.exec(filter)!;
       if (op === "eq") return String(at(row, path)) === value;
+      if (op === "is") return String(at(row, path) ?? null) === value;
       if (op === "in") return value.slice(1, -1).split(",").includes(String(at(row, path)));
       throw new Error(`fakePostgrest: unsupported filter ${path}=${filter}`);
     });

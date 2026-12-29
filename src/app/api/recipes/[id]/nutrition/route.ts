@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getRecipe, updateRecipe } from "@/lib/recipes";
 import { estimateNutrition } from "@/lib/nutritionEstimate";
 import { consumeAiQuota } from "@/lib/aiQuota";
@@ -35,7 +36,6 @@ export async function POST(
     await updateRecipe(id, { nutrition, nutritionStale: false });
     return NextResponse.json({ nutrition });
   } catch (error) {
-    console.error("[POST /api/recipes/nutrition]", error);
-    return NextResponse.json({ error: "Couldn't estimate the nutrition — try again in a minute" }, { status: 500 });
+    return apiError(error, "Couldn't estimate the nutrition — try again in a minute");
   }
 }

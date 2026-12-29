@@ -18,6 +18,18 @@ describe("apiFetch", () => {
     expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 502, error: "Request failed (502)" });
   });
 
+  it("opens household setup when the account has no household, unless already there", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "Set up your household first", reason: "no_household" }), { status: 409 }));
+    vi.stubGlobal("window", { location: { pathname: "/plan", assign } });
+    expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 409, error: "Set up your household first" });
+    expect(assign).toHaveBeenCalledWith("/signup?step=household");
+    assign.mockClear();
+    vi.stubGlobal("window", { location: { pathname: "/signup", assign } });
+    await apiFetch("/x");
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it("reports a network failure as status 0", async () => {
     vi.stubGlobal("fetch", async () => { throw new TypeError("Load failed"); });
     expect(await apiFetch("/x")).toMatchObject({ ok: false, status: 0 });
