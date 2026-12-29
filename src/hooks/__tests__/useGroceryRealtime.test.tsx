@@ -101,7 +101,7 @@ function save(change: FieldChange) {
 }
 
 /** One phone with the list open. */
-function phone({ poll = true, saveDelay = 0 } = {}) {
+function phone({ poll = true, saveDelay = 0, responseDelay = 0 } = {}) {
   const client = new FakeClient();
   server.clients.push(client);
   nextClient = client;
@@ -110,6 +110,7 @@ function phone({ poll = true, saveDelay = 0 } = {}) {
       if (saveDelay) await new Promise((r) => setTimeout(r, saveDelay));
       if (!client.online) return "retry";
       act(() => save(op));
+      if (responseDelay) await new Promise((r) => setTimeout(r, responseDelay));
       return "saved";
     },
     storage: () => null,
@@ -251,17 +252,15 @@ describe("useGroceryRealtime", () => {
 
   it("agrees with the partner when both change the same item at once", async () => {
     // No polling: this has to settle by itself
-    const mine = phone({ poll: false, saveDelay: 300 });
+    const mine = phone({ poll: false, responseDelay: 300 });
     const theirs = phone({ poll: false });
     await connected();
-    mine.check("a", true);
-    await tick(299);
-    // Our save commits, then theirs, before we hear that ours was saved
-    server.rows[0].checked = true;
-    theirs.check("a", false);
+    mine.check("a", true); // commits now; we hear so 300ms later
+    await tick(100);
+    theirs.check("a", false); // commits second, so it should win
     await tick(3000);
-    expect(mine.checked("a")).toBe(server.rows[0].checked);
-    expect(theirs.checked("a")).toBe(server.rows[0].checked);
+    expect(server.rows[0].checked).toBe(false);
+    expect([mine.checked("a"), theirs.checked("a")]).toEqual([false, false]);
   });
 
   it("re-reads after an edit whose response was lost", async () => {
