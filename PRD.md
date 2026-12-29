@@ -72,7 +72,7 @@ Full spec and root-cause table: `tasks/phase8_qol_and_features.md`.
 - **Search**: Client-side over the loaded library (title, cuisine, tags, meal type, ingredient names); URL-backed on the Recipes page.
 - **Weekly staples**: Editable in place; edits propagate to this week's unchecked copy so the change is visible immediately.
 - **Share**: Public read-only recipe page per share token (full recipe visible, OG preview), "Save to Platemate" behind sign-in, independent copy into the recipient's household. `recipe_shares` keeps one active link per recipe per sharer with view/save counts and revocation.
-- **Generation**: Household-scoped chat with Sonnet 5.5; each turn returns either up to three options or a full draft with nutrition; photos downscaled client-side and not persisted; library matches offer View and Add to plan; household dietary and nutrient priorities shape every draft. Conversations persist server-side until saved (linked to the recipe) or discarded (deleted).
+- **Generation**: Household-scoped chat with Sonnet 5.5; each turn returns either up to three options or a full draft with nutrition; photos downscaled client-side and not persisted; library matches offer View and Add to plan; household dietary and nutrient priorities shape every draft. Conversations persist server-side until saved (linked to the recipe) or discarded (deleted). Each user can send 100 messages a day.
 
 ## Phase 9: Recipe Import Pipeline — Design Decisions
 Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
@@ -81,6 +81,7 @@ Full spec, audit evidence and root-cause table: `tasks/phase9_recipe_import.md`.
 - **Respect blocks**: sites that refuse automated access (Cloudflare challenges, publisher blocks) and private posts get a clear message and drop the user into Paste Text with the link kept — never bypassed. Requests identify honestly as Platemate, make exactly one fetch per pasted link, and never retry under another identity.
 - **Screenshot import**: up to 5 screenshots/photos (caption, recipe card, cookbook page) in Paste Text mode, read in the same single call, downscaled in the browser, never stored. This is also the fallback for Instagram and blocked sites.
 - **No invented recipes**: when the source has no recipe ("recipe in bio"), import says so instead of guessing.
+- **Daily limits**: 40 imports per user, and 300 imports and generated answers across all users, over a rolling 24 hours. Attempts count even if they fail, because each one can cost money. Changing a limit takes a migration.
 - **Drift check**: `npm run eval:import` runs one real link per source and reports each stage, so the next silent platform change is caught by a script.
 
 ## Phase 11: In-Store Reliability, Planned Week, Ratings — Design Decisions

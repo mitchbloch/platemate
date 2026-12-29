@@ -4,6 +4,7 @@ import { IMPORT_BUDGET_MS } from "@/lib/import";
 import { createDeadline } from "@/lib/import/fetchPage";
 import { importErrorResult, logImport } from "@/lib/import/failure";
 import { stripTracking } from "@/lib/import/platforms";
+import { consumeAiQuota } from "@/lib/aiQuota";
 import { MAX_IMPORT_SCREENSHOTS, validateBase64Images } from "@/lib/imageInput";
 
 // One Claude call (reading screenshots takes longer), within IMPORT_BUDGET_MS
@@ -37,11 +38,12 @@ export async function POST(request: NextRequest) {
 
   const source = images.images.length ? "screenshots" : "text";
   const started = Date.now();
+  const deadline = createDeadline(IMPORT_BUDGET_MS);
   try {
-    const parsed = await parseRecipeFromUserInput(
-      { text, images: images.images, sourceUrl },
-      createDeadline(IMPORT_BUDGET_MS),
-    );
+    const limitMessage = await consumeAiQuota("import");
+    if (limitMessage) return NextResponse.json({ error: limitMessage, reason: "rate_limited" }, { status: 429 });
+
+    const parsed = await parseRecipeFromUserInput({ text, images: images.images, sourceUrl }, deadline);
     logImport({ source, outcome: "ok", stage: "parse", ms: Date.now() - started });
     return NextResponse.json({ ...parsed, sourceUrl });
   } catch (error) {

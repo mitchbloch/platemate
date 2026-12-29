@@ -306,7 +306,16 @@ Branch `chore/ci-safety-net`.
 - [x] Node 24 pinned (`.nvmrc`, `engines`), matching Vercel
 - [x] Claude model ids in one file, with a test that keeps it that way
 - [x] Lint ignores `.claude/`; stray `Untitled` file removed
-- [ ] USER: after merge, make the `ci` check required on `main`
+- [x] Merged 2026-12-29 (PR #45); the `ci` check is required on `main`
+
+### S2: Daily limits on Claude calls
+Branch `feature/ai-spend-caps`.
+- [x] Migration 020: usage table that users can't read or change, and `consume_ai_quota` (40 imports and 100 generation messages per user, 300 calls for everyone, rolling 24 h)
+- [x] Both import routes and generation count each attempt before calling Claude; replaces the per-household count
+- [x] Generation makes one attempt with a 55 s budget; oversized structured data falls back to page text
+- [x] Tests, including the real migration run in an in-memory Postgres (PGlite)
+- [ ] USER: run migration 020 in the Supabase SQL Editor **before** merging (imports and generation fail without it)
+- [ ] USER: after merge, import one recipe and check that a row appears in `ai_usage_events`
 
 ### Later batches
 - [ ] Batch 2: backups, schema baseline, health check
@@ -329,5 +338,5 @@ Branch `feature/grocery-in-store`.
 
 ### 11B: Ratings
 Branch `feature/meal-ratings`, after 11A.
-- [ ] Migration 020, DAL, API, recipe page, library and picker filter
-- [ ] USER: apply migration 020 before merge
+- [ ] Migration 021, DAL, API, recipe page, library and picker filter
+- [ ] USER: apply migration 021 before merge

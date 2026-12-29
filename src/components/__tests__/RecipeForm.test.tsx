@@ -123,6 +123,13 @@ describe("RecipeForm — URL import", () => {
     expect(calls[2].body.sourceUrl).toBe("https://www.instagram.com/reel/x/");
   });
 
+  it("shows the daily limit without switching to Paste Text", async () => {
+    responses["/api/recipes/parse"] = () => json({ error: "You've reached today's import limit — try again tomorrow", reason: "rate_limited" }, 429);
+    await importUrl("https://example.com/r");
+    expect(await screen.findByRole("status")).toHaveTextContent("You've reached today's import limit");
+    expect(screen.getByLabelText("Recipe URL")).toBeInTheDocument();
+  });
+
   it("shows unexpected server errors without switching modes", async () => {
     responses["/api/recipes/parse"] = () => json({ error: "Claude declined to process this content" }, 500);
     await importUrl("https://example.com/r");

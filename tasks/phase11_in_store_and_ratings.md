@@ -43,7 +43,7 @@ Relation to the 2026-11 product audit: 11A delivers audit steps 5.1, 5.2 (withou
 Order: remembered pick (cookie, 12h) -> next week if this week's list is completed -> next week if it has a planned meal -> this week. The server owns "this week" (America/New_York) and passes it down. Week parameters must be a real Sunday (400 otherwise).
 
 ## 11B design
-- Migration 020 `recipe_ratings`: primary key (recipe_id, user_id), rating 1-5. Members read their household's; each person writes only their own.
+- Migration 021 `recipe_ratings`: primary key (recipe_id, user_id), rating 1-5. Members read their household's; each person writes only their own.
 - `PUT` / `DELETE /api/recipes/[id]/rating`.
 - Recipe page: rate, tap the current rating to clear, partner's rating shown. Library and plan picker: average stars, rating filter; library also sorts by rating. State in the URL.
 - Not copied on share. Not used by suggestions yet.
