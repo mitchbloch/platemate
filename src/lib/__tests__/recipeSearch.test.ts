@@ -20,7 +20,7 @@ function recipe(over: Partial<Recipe> = {}): Recipe {
       { name: "coconut milk", quantity: 1, unit: "can", preparation: null, category: "canned", raw: "1 can coconut milk" },
     ],
     instructions: ["Cook"],
-    nutrition: null,
+    nutrition: null, nutritionStale: false,
     dietaryFlags: [],
     tags: ["quick", "one-pot"],
     imageUrl: null,

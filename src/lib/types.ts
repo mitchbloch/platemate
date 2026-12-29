@@ -66,6 +66,8 @@ export interface Recipe {
   ingredients: Ingredient[];
   instructions: string[];
   nutrition: NutritionInfo | null;
+  /** The ingredients changed after the nutrition was estimated */
+  nutritionStale: boolean;
   dietaryFlags: DietaryFlag[];
   tags: string[];
   imageUrl: string | null;
@@ -188,6 +190,8 @@ export interface Household {
   defaultStore: string;
   mealSchedule: MealSchedule;
   defaultServings: number;
+  /** How many people eat the planned meals */
+  householdSize: number;
   dietaryPreferences: string[];
   groceryCategories: GroceryCategory[];
   nutritionPriorities: NutritionPriority[];
@@ -241,7 +245,7 @@ export interface RecipeShare {
 export interface SharedRecipe {
   recipeId: string;
   sharedBy: string | null;
-  recipe: Omit<Recipe, "id" | "householdId" | "createdAt" | "updatedAt">;
+  recipe: Omit<Recipe, "id" | "householdId" | "nutritionStale" | "createdAt" | "updatedAt">;
 }
 
 // ── Recipe generation (Phase 8E) ──
@@ -378,11 +382,11 @@ export const NUTRITION_THRESHOLDS = {
   },
 } as const;
 
-/** Daily recommended limits (American Heart Association) */
+/** Daily limits for an adult eating 2,000 kcal */
 export const DAILY_LIMITS = {
-  cholesterol: 300, // mg
-  saturatedFat: 13, // g (for 2000 cal diet)
-  sodium: 2300, // mg
+  cholesterol: 300, // mg: the FDA Daily Value
+  saturatedFat: 13, // g: the American Heart Association's ~6% of calories
+  sodium: 2300, // mg: the FDA Daily Value and the Dietary Guidelines limit
 } as const;
 
 // ── UI Constants ──

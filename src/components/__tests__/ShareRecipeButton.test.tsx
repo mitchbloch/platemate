@@ -9,7 +9,7 @@ const recipe: Recipe = {
   id: "r1", householdId: "h", title: "Shrimp Tacos", sourceUrl: null, sourceName: null, description: null,
   cuisine: "mexican", mealType: "dinner", difficulty: "easy", servings: 4, totalTimeMinutes: 25,
   ingredients: [{ name: "shrimp", quantity: 1, unit: "lb", preparation: null, category: "seafood", raw: "1 lb shrimp" }],
-  instructions: ["Cook"], nutrition: null, dietaryFlags: [], tags: [], imageUrl: null, isSlowCooker: false, createdAt: "", updatedAt: "",
+  instructions: ["Cook"], nutrition: null, nutritionStale: false, dietaryFlags: [], tags: [], imageUrl: null, isSlowCooker: false, createdAt: "", updatedAt: "",
 };
 const share = { id: "s1", recipeId: "r1", token: "tok", viewCount: 3, saveCount: 1, revokedAt: null, createdAt: "" };
 const url = `${window.location.origin}/r/tok`;

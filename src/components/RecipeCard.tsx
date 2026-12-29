@@ -39,9 +39,7 @@ export default function RecipeCard({ recipe, averageRating }: { recipe: Recipe; 
         ))}
       </div>
 
-      {recipe.nutrition && (
-        <NutritionBadge nutrition={recipe.nutrition} compact />
-      )}
+      <NutritionBadge recipe={recipe} compact />
     </Link>
   );
 }

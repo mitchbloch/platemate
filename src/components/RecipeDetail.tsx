@@ -8,7 +8,9 @@ import type { Recipe, RecipeShare } from "@/lib/types";
 import ShareRecipeButton from "./ShareRecipeButton";
 import RecipeContent from "./RecipeContent";
 import RecipeRating from "./RecipeRating";
+import EstimateNutritionButton from "./EstimateNutritionButton";
 import type { RecipeRatings } from "@/lib/ratings";
+import { nutritionWarnings } from "@/lib/nutritionChecks";
 
 const secondaryButton =
   "inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm text-text-secondary transition-colors hover:bg-border-light";
@@ -142,7 +144,15 @@ export default function RecipeDetail({
         </div>
       </div>
 
-      <RecipeContent recipe={recipe} rating={<RecipeRating recipeId={recipe.id} ratings={ratings} />} />
+      <RecipeContent
+        recipe={recipe}
+        rating={<RecipeRating recipeId={recipe.id} ratings={ratings} />}
+        nutritionAction={
+          nutritionWarnings(recipe).length > 0 && (
+            <EstimateNutritionButton recipeId={recipe.id} label={recipe.nutrition ? "Re-estimate nutrition" : "Estimate nutrition"} />
+          )
+        }
+      />
     </div>
   );
 }

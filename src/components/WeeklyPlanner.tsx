@@ -9,6 +9,7 @@ import type { Recipe, MealPlan, MealPlanRecipe, CuisineType, MealType } from "@/
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
 import { CUISINES, MEAL_TYPES } from "@/lib/recipeValidation";
 import { suggestRecipes } from "@/lib/recommendations";
+import { compareHeartHealthy } from "@/lib/nutritionChecks";
 import { matchesRecipeQuery } from "@/lib/recipeSearch";
 import { matchesRatingFilter, RATING_FILTERS, parseRatingFilter, type RatingAverages } from "@/lib/ratings";
 import AverageRating from "./AverageRating";
@@ -28,7 +29,12 @@ interface WeeklyPlannerProps {
   currentWeekStart: string;
   lastCookedDates: Record<string, string>;
   ratings: RatingAverages;
+  /** How many people eat the planned meals */
+  householdSize: number;
 }
+
+type PickerSort = "suggested" | "heart";
+const PICKER_SORTS: [PickerSort, string][] = [["suggested", "Suggested first"], ["heart", "Heart-healthy first"]];
 
 const CUISINE_FILTERS = [["all", "All Cuisines"], ...Object.entries(CUISINE_LABELS)] as [CuisineType | "all", string][];
 const MEAL_TYPE_FILTERS = [["all", "All Types"], ...Object.entries(MEAL_TYPE_LABELS)] as [MealType | "all", string][];
@@ -41,6 +47,7 @@ export default function WeeklyPlanner({
   currentWeekStart,
   lastCookedDates: initialLastCookedDates,
   ratings,
+  householdSize,
 }: WeeklyPlannerProps) {
   const [weekStart, setWeekStart] = useState(initialWeekStart);
   const [plan, setPlan] = useState<MealPlan | null>(initialPlan);
@@ -49,7 +56,7 @@ export default function WeeklyPlanner({
   const [lastCookedDates, setLastCookedDates] = useState(initialLastCookedDates);
   const [loading, setLoading] = useState(false);
 
-  // Picker state lives in the URL (?add=1&q=&cuisine=&type=) so that opening
+  // Picker state lives in the URL (?add=1&q=&cuisine=&type=&rating=&sort=) so that opening
   // a recipe from the picker and coming back lands you where you were.
   const searchParams = useSearchParams();
   const urlCuisine = searchParams.get("cuisine");
@@ -65,6 +72,7 @@ export default function WeeklyPlanner({
     MEAL_TYPES.includes(urlType as MealType) ? (urlType as MealType) : "all",
   );
   const [filterRating, setFilterRating] = useState(parseRatingFilter(searchParams.get("rating")));
+  const [sortBy, setSortBy] = useState<PickerSort>(searchParams.get("sort") === "heart" ? "heart" : "suggested");
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") ?? "");
 
   const pickerParams = {
@@ -73,6 +81,7 @@ export default function WeeklyPlanner({
     cuisine: showPicker && filterCuisine !== "all" ? filterCuisine : "",
     type: showPicker && filterMealType !== "all" ? filterMealType : "",
     rating: showPicker && filterRating !== "all" ? filterRating : "",
+    sort: showPicker && sortBy !== "suggested" ? sortBy : "",
   };
   useUrlMirror(pickerParams);
 
@@ -117,14 +126,21 @@ export default function WeeklyPlanner({
 
   // Filtered recipes for picker
   const filteredRecipes = useMemo(() => {
-    return suggestions.filter((s) => {
+    const matching = suggestions.filter((s) => {
       if (filterCuisine !== "all" && s.recipe.cuisine !== filterCuisine) return false;
       if (filterMealType !== "all" && s.recipe.mealType !== filterMealType) return false;
       if (!matchesRatingFilter(ratings[s.recipe.id], filterRating)) return false;
       return matchesRecipeQuery(s.recipe, searchQuery);
     });
-  }, [suggestions, filterCuisine, filterMealType, filterRating, ratings, searchQuery]);
+    // Ties keep the suggested order
+    return sortBy === "heart" ? matching.sort((a, b) => compareHeartHealthy(a.recipe, b.recipe)) : matching;
+  }, [suggestions, filterCuisine, filterMealType, filterRating, ratings, searchQuery, sortBy]);
   const isFiltering = filterCuisine !== "all" || filterMealType !== "all" || filterRating !== "all" || searchQuery.trim() !== "";
+
+  const plannedNutrition = meals.map((m) => ({
+    nutrition: m.recipe.nutrition,
+    servings: m.servingsOverride ?? m.recipe.servings,
+  }));
 
   // Top suggestions for the banner
   const topSuggestions = suggestions.slice(0, 3);
@@ -443,6 +459,13 @@ export default function WeeklyPlanner({
             </button>
           )}
 
+          {/* Totals stay in view while choosing */}
+          {showPicker && (
+            <div className="sticky top-0 z-10">
+              <WeeklyNutritionSummary meals={plannedNutrition} householdSize={householdSize} condensed />
+            </div>
+          )}
+
           {/* Recipe Picker */}
           {showPicker && (
             <div className="rounded-2xl border border-border bg-surface p-4 shadow-warm">
@@ -474,10 +497,11 @@ export default function WeeklyPlanner({
                 <FilterSelect label="Filter by cuisine" value={filterCuisine} options={CUISINE_FILTERS} onChange={setFilterCuisine} />
                 <FilterSelect label="Filter by meal type" value={filterMealType} options={MEAL_TYPE_FILTERS} onChange={setFilterMealType} />
                 <FilterSelect label="Filter by rating" value={filterRating} options={RATING_FILTERS} onChange={setFilterRating} />
+                <FilterSelect label="Sort recipes" value={sortBy} options={PICKER_SORTS} onChange={setSortBy} />
               </div>
 
               {/* Suggestions Banner */}
-              {topSuggestions.length > 0 && !isFiltering && (
+              {topSuggestions.length > 0 && !isFiltering && sortBy === "suggested" && (
                 <div className="mb-4 rounded-xl bg-accent-light/50 p-3">
                   <h3 className="mb-1.5 text-xs font-medium text-accent">
                     Suggestions
@@ -488,13 +512,14 @@ export default function WeeklyPlanner({
                         key={s.recipe.id}
                         className="flex items-center justify-between text-sm"
                       >
-                        <span className="text-text-secondary">
+                        <div className="text-text-secondary">
                           <Link href={recipeHref(s.recipe.id)} className="font-medium text-text hover:text-primary">{s.recipe.title}</Link>
                           {" "}
                           <span className="text-xs text-text-muted">
                             &mdash; {s.reason}
                           </span>
-                        </span>
+                          <NutritionBadge recipe={s.recipe} compact />
+                        </div>
                         {!currentPlanRecipeIds.has(s.recipe.id) && (
                           <button
                             onClick={() => addMeal(s.recipe)}
@@ -562,11 +587,9 @@ export default function WeeklyPlanner({
                               </span>
                             )}
                           </div>
-                          {r.nutrition && (
-                            <div className="mt-1">
-                              <NutritionBadge nutrition={r.nutrition} compact />
-                            </div>
-                          )}
+                          <div className="mt-1">
+                            <NutritionBadge recipe={r} compact />
+                          </div>
                           {suggestion.reason && (
                             <div className="mt-0.5 text-xs text-text-muted">
                               {suggestion.reason}
@@ -595,14 +618,7 @@ export default function WeeklyPlanner({
           )}
 
           {/* Weekly Nutrition Summary */}
-          {meals.length > 0 && (
-            <WeeklyNutritionSummary
-              meals={meals.map((m) => ({
-                nutrition: m.recipe.nutrition,
-                servings: m.servingsOverride ?? m.recipe.servings,
-              }))}
-            />
-          )}
+          {!showPicker && <WeeklyNutritionSummary meals={plannedNutrition} householdSize={householdSize} />}
 
           {/* Mark Complete Button (for past/current weeks with meals) */}
           {isPastWeek && meals.length > 0 && !showCompletePrompt && (
@@ -660,11 +676,9 @@ function MealCard({
         {r.totalTimeMinutes && <span>{r.totalTimeMinutes} min</span>}
         <span>{meal.servingsOverride ?? r.servings} servings</span>
       </div>
-      {r.nutrition && (
-        <div className="mt-2">
-          <NutritionBadge nutrition={r.nutrition} compact />
-        </div>
-      )}
+      <div className="mt-2">
+        <NutritionBadge recipe={r} compact />
+      </div>
     </div>
   );
 }

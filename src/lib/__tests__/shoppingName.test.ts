@@ -10,7 +10,7 @@ function recipe(id: string, ingredients: Ingredient[]): Recipe {
   return {
     id, householdId: "h", title: id, sourceUrl: null, sourceName: null, description: null, cuisine: "other",
     mealType: "dinner", difficulty: "easy", servings: 2, totalTimeMinutes: null, ingredients, instructions: ["x"],
-    nutrition: null, dietaryFlags: [], tags: [], imageUrl: null, isSlowCooker: false, createdAt: "", updatedAt: "",
+    nutrition: null, nutritionStale: false, dietaryFlags: [], tags: [], imageUrl: null, isSlowCooker: false, createdAt: "", updatedAt: "",
   };
 }
 function meal(r: Recipe): { meal: MealPlanRecipe; recipe: Recipe } {

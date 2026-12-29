@@ -721,6 +721,21 @@ export default function HouseholdSettings({
           integer
           className={`${inputClass} w-24`}
         />
+        <label htmlFor="household-size" className="mb-1 mt-4 block text-sm font-medium text-text-secondary">
+          People eating
+        </label>
+        <NumberField
+          id="household-size"
+          value={household.householdSize}
+          onChange={(val) => updateHousehold("householdSize", val ?? 1)}
+          min={1}
+          max={12}
+          integer
+          className={`${inputClass} w-24`}
+        />
+        <p className="mt-2 text-xs text-text-muted">
+          Used to work out each person&apos;s share of the week&apos;s nutrition.
+        </p>
       </section>
 
       {/* 7. Dietary Preferences */}

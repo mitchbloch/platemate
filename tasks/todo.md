@@ -334,7 +334,24 @@ Branch `feature/sharing-and-membership`.
 - [x] Settings: "New code" button, invite code for admins only, clear reasons when a change is refused
 - [x] Tests, including the real migration; also run once against the production schema
 - [x] Migration 022 applied 2026-12-29
-- [ ] USER: promote and demote a member on the live site
+- [x] Promote and demote checked on the live site 2026-12-29 (PR #51)
+
+### Batch 3: Nutrition accuracy
+Branch `feature/nutrition-accuracy`.
+- [x] Weekly summary per person, from all servings, with a budget and a status for each nutrient
+- [x] "People eating" setting (migration 023)
+- [x] Doubtful numbers marked "Unverified", with reasons on the recipe page
+- [x] Servings edits rescale nutrition; ingredient edits mark it out of date, with a Re-estimate button
+- [x] One badge implementation, levels in words; low-cholesterol/low-sodium labels from the numbers
+- [x] Picker: nutrition on suggestions, "Heart-healthy first", weekly totals while choosing
+- [x] Removed `dietaryCheck.ts` (never used)
+- [ ] USER: run migration 023 before merging, then check one week on the live site
+
+### Next: Servings per planned meal
+Plan a recipe for more or fewer servings (double a lunch for meal prep) and have the ingredients and grocery list follow.
+- [ ] Servings stepper with a "Double" shortcut on each planned meal, saved in `meal_plan_recipes.servings_override` (the grocery list and weekly nutrition already use it; nothing sets it yet)
+- [ ] Recipe page: a servings control that shows scaled ingredient amounts without changing the recipe
+- [ ] Say so when the grocery list was made before the servings changed
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness

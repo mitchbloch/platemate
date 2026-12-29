@@ -113,3 +113,12 @@ describe("display names", () => {
     expect(nameSent()).toBe("Sam Lee");
   });
 });
+
+describe("people eating", () => {
+  it.each([0, 13, 2.5, "2", null])("rejects %s", async (householdSize) => {
+    expect((await preferences(request("PATCH", { householdSize }), household)).status).toBe(400);
+  });
+  it.each([1, 12])("accepts %i", async (householdSize) => {
+    expect((await preferences(request("PATCH", { householdSize }), household)).status).toBe(200);
+  });
+});

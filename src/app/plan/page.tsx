@@ -6,17 +6,20 @@ import { getDefaultWeek } from "@/lib/defaultWeek";
 import { getMealPlanWithRecipes } from "@/lib/mealPlans";
 import { getRatingAverages } from "@/lib/recipeRatings";
 import { getLastCookedDates } from "@/lib/recipeHistory";
+import { getHousehold } from "@/lib/household";
+import { getActiveHouseholdId } from "@/lib/supabase/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlanPage() {
   const { weekStart, currentWeek } = await getDefaultWeek();
 
-  const [recipes, { plan, meals }, lastCookedDates, ratings] = await Promise.all([
+  const [recipes, { plan, meals }, lastCookedDates, ratings, household] = await Promise.all([
     listRecipes(),
     getMealPlanWithRecipes(weekStart),
     getLastCookedDates(),
     getRatingAverages(),
+    getActiveHouseholdId().then(getHousehold),
   ]);
 
   return (
@@ -33,6 +36,7 @@ export default async function PlanPage() {
             currentWeekStart={currentWeek}
             lastCookedDates={lastCookedDates}
             ratings={ratings}
+            householdSize={household?.householdSize ?? 2}
           />
         </Suspense>
       </main>

@@ -250,3 +250,36 @@ describe("RecipeForm — duplicates", () => {
     expect(calls[1].body).not.toHaveProperty("sameName");
   });
 });
+
+describe("RecipeForm — nutrition follows the edits", () => {
+  async function reviewAndSave(edit: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) {
+    responses["/api/recipes/parse"] = () => json(parsed);
+    responses["/api/recipes"] = () => json({ id: "r1" });
+    const user = await importUrl("https://example.com/kebabs");
+    await screen.findByDisplayValue("Sheetpan Chicken Kebabs");
+    await edit(user);
+    await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    return calls.at(-1)!.body;
+  }
+
+  it("rescales for corrected servings, on screen and when saved", async () => {
+    const saved = await reviewAndSave(async (user) => {
+      const servings = screen.getByLabelText("Servings");
+      await user.clear(servings);
+      await user.type(servings, "2");
+      await user.tab();
+      expect(screen.getByText("Cholesterol: 300 mg · High")).toBeInTheDocument();
+    });
+    expect(saved).toMatchObject({ servings: 2, nutrition: { calories: 1172, cholesterol: 300, saturatedFat: 8 } });
+    expect(saved).not.toHaveProperty("nutritionStale");
+  });
+
+  it("marks nutrition out of date when an ingredient is changed", async () => {
+    const saved = await reviewAndSave(async (user) => {
+      await user.type(screen.getByDisplayValue("ground chicken"), " thighs");
+      expect(screen.getByText("The ingredients changed after this was estimated")).toBeInTheDocument();
+    });
+    expect(saved).toMatchObject({ nutritionStale: true, nutrition: { cholesterol: 150 } });
+  });
+});
