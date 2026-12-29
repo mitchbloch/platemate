@@ -290,3 +290,11 @@ Trigger: user report — TikTok `tiktok.com/t/ZPLPoL8uG/` won't auto-import. Roo
 - [x] `/code-review` (standards + spec): FIXED successful imports saving the raw pasted link; FIXED paste/screenshot path with no time budget (50s + SDK retries could pass maxDuration); FIXED abort check matching the wrong SDK error; FIXED NAT64/6to4 IPv6 forms passing the SSRF guard; restored "per message" in the generation photo error; DRY: shared route error result, URL/credit helpers, Pinterest lookup moved into jsonLd.ts, one `.env.local` loader for scripts; form error `tone` instead of overloading `canPaste`; spec/docs aligned (Instagram → `blocked`, messages, module list)
 - [x] Browser walkthrough (local, phone width): TikTok link -> review -> saved ("TikTok — Panacea Palm", canonical link); AllRecipes -> fallback with cleaned link; 2 screenshots -> 9 ingredients / 6 steps; NYT -> French Onion Soup. FIXED fallback reason rendered below the fold
 - [ ] Draft PR; verify TikTok/YouTube/NYT on the Vercel preview (datacenter IPs)
+
+## Security audit 2026-11
+### S1: Dependency security updates
+Branch `fix/s1-dependency-security`.
+- [x] `next` and `eslint-config-next` 16.1.6 → 16.4.6; `npm audit fix` (no `--force`) for transitive packages
+- [x] Two new `react-hooks` lint errors fixed at the cause: `HouseholdSettings` merges edits with functional `setState` instead of a ref written during render; `GroceryListView` resets the completion prompt in `changeWeek`, not in an effect. Tests added for both
+- [x] `npm audit` reports 0 advisories; tests (510), lint, types and build clean
+- [ ] USER: check the Vercel preview (sign in, Plan, Grocery, a recipe, one URL import), then merge

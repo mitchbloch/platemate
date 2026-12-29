@@ -250,12 +250,6 @@ export default function GroceryListView({
     }
   }, [mode, checkedCountForEffect, activeCountForEffect]);
 
-  // Reset interaction tracking on week change
-  useEffect(() => {
-    hasInteractedRef.current = false;
-    setShowCompletionModal(false);
-  }, [weekStart]);
-
   const currentWeekStart = getCurrentWeekStart();
   const isCurrentWeek = weekStart === currentWeekStart;
 
@@ -351,9 +345,17 @@ export default function GroceryListView({
 
   // ── Navigation ──
 
+  // Every week change goes through here so the completion prompt never carries
+  // over to a week the user hasn't checked anything off in.
+  function changeWeek(newWeek: string) {
+    setWeekStart(newWeek);
+    hasInteractedRef.current = false;
+    setShowCompletionModal(false);
+  }
+
   async function navigateWeek(direction: number) {
     const newWeek = shiftWeek(weekStart, direction);
-    setWeekStart(newWeek);
+    changeWeek(newWeek);
     setExcludedExpanded(false);
     setPantryExpanded(false);
     setPantryBanner([]);
@@ -363,7 +365,7 @@ export default function GroceryListView({
   }
 
   async function goToCurrentWeek() {
-    setWeekStart(currentWeekStart);
+    changeWeek(currentWeekStart);
     setExcludedExpanded(false);
     setPantryExpanded(false);
     setPantryBanner([]);
@@ -418,8 +420,7 @@ export default function GroceryListView({
 
     // Navigate to next week
     const nextWeek = shiftWeek(weekStart, 1);
-    setWeekStart(nextWeek);
-    hasInteractedRef.current = false;
+    changeWeek(nextWeek);
     await fetchWeekData(nextWeek);
   }
 
