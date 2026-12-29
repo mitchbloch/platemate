@@ -251,6 +251,13 @@ export interface GenerationOption {
   summary: string;
 }
 
+/** Enough of a saved recipe to recognize it as a duplicate. */
+export interface SavedRecipeRef {
+  id: string;
+  title: string;
+  sourceName: string | null;
+}
+
 export interface LibraryMatch {
   recipeId: string;
   title: string;

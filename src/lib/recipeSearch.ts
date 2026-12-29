@@ -11,6 +11,13 @@ export function normalizeSearchText(text: string): string {
     .trim();
 }
 
+/** Same name, ignoring case, accents and punctuation. */
+export function sameRecipeName(a: string, b: string): boolean {
+  const key = (name: string) =>
+    normalizeSearchText(name).replace(/&/g, " and ").replace(/['\u2019]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return key(a) !== "" && key(a) === key(b);
+}
+
 /** The text a recipe can be found by: title, cuisine, meal type, tags, ingredient names. */
 export function recipeSearchText(recipe: Recipe): string {
   return normalizeSearchText(

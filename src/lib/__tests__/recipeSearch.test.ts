@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesRecipeQuery, normalizeSearchText } from "../recipeSearch";
+import { matchesRecipeQuery, normalizeSearchText, sameRecipeName } from "../recipeSearch";
 import type { Recipe } from "../types";
 
 function recipe(over: Partial<Recipe> = {}): Recipe {
@@ -75,4 +75,21 @@ describe("normalizeSearchText", () => {
   it("lowercases, strips accents, collapses whitespace", () => {
     expect(normalizeSearchText("  Crème   Brûlée ")).toBe("creme brulee");
   });
+});
+
+describe("sameRecipeName", () => {
+  it.each([
+    ["Lentil Soup", "  lentil   SOUP! "],
+    ["Mac & Cheese", "Mac and Cheese"],
+    ["Crème Brûlée", "Creme Brulee"],
+    ["Grandma's One-Pot Chili", "Grandma’s One Pot Chili"],
+    ["麻婆豆腐", "麻婆豆腐"],
+  ])("%s = %s", (a, b) => expect(sameRecipeName(a, b)).toBe(true));
+
+  it.each([
+    ["Lentil Soup", "Best Lentil Soup"],
+    ["麻婆豆腐", "宮保雞丁"],
+    ["", ""],
+    ["!!!", "???"],
+  ])("%s ≠ %s", (a, b) => expect(sameRecipeName(a, b)).toBe(false));
 });

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   calls: [] as Input[],
   deadlines: [] as { remainingMs(): number }[],
   quota: null as null | ((kind: string) => Promise<string | null>),
+  library: null as null | (() => Promise<unknown[]>),
 }));
 
 vi.mock("@/lib/recipeParser", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/lib/recipeParser", () => ({
     return state.parse!(input);
   },
 }));
+vi.mock("@/lib/recipes", () => ({ listRecipeSources: () => state.library!() }));
 vi.mock("@/lib/aiQuota", () => ({ consumeAiQuota: (kind: string) => state.quota!(kind) }));
 
 import { POST } from "../route";
@@ -31,6 +33,7 @@ beforeEach(() => {
   state.calls = [];
   state.deadlines = [];
   state.quota = async () => null;
+  state.library = async () => [];
   state.parse = async () => ({ title: "Chili" });
   info = vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -41,7 +44,7 @@ describe("POST /api/recipes/parse-text", () => {
   it("parses trimmed text and returns the cleaned source URL to save", async () => {
     const res = await post({ text: "  1 lb turkey  ", sourceUrl: "https://www.instagram.com/reel/x/?igsh=abc" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ title: "Chili", sourceUrl: "https://www.instagram.com/reel/x/" });
+    expect(await res.json()).toEqual({ title: "Chili", sourceUrl: "https://www.instagram.com/reel/x/", sameName: null });
     expect(state.calls).toEqual([{ text: "1 lb turkey", images: [], sourceUrl: "https://www.instagram.com/reel/x/" }]);
   });
 
@@ -115,5 +118,38 @@ describe("POST /api/recipes/parse-text", () => {
     expect(await res.json()).toEqual({ error });
     expect(state.calls).toEqual([]);
     expect(state.quota).not.toHaveBeenCalled();
+  });
+});
+
+describe("duplicates", () => {
+  const saved = { id: "r1", title: "Lentil Soup", sourceName: "Example", sourceUrl: "http://example.com/r?utm_source=x" };
+  const duplicate = { id: "r1", title: "Lentil Soup", sourceName: "Example" };
+  const link = { text: "soup", sourceUrl: "https://www.example.com/r/" };
+
+  it("stops at a link the household already has, without counting an import", async () => {
+    state.library = async () => [saved];
+    state.quota = vi.fn();
+    state.parse = vi.fn();
+    const res = await post(link);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "You already have this recipe.", reason: "duplicate", duplicate });
+    expect(state.quota).not.toHaveBeenCalled();
+    expect(state.parse).not.toHaveBeenCalled();
+  });
+
+  it("imports it anyway when asked", async () => {
+    state.library = async () => [saved];
+    expect((await post({ ...link, allowDuplicate: true })).status).toBe(200);
+  });
+
+  it("mentions a recipe with the same name", async () => {
+    state.library = async () => [{ ...saved, sourceUrl: null }];
+    state.parse = async () => ({ title: "Lentil soup!" });
+    expect(await (await post(link)).json()).toMatchObject({ title: "Lentil soup!", sameName: duplicate });
+  });
+
+  it("still imports when the library can't be read", async () => {
+    state.library = async () => { throw new Error("down"); };
+    expect((await post(link)).status).toBe(200);
   });
 });

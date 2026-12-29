@@ -4,6 +4,7 @@ import { IMPORT_BUDGET_MS } from "@/lib/import";
 import { createDeadline } from "@/lib/import/fetchPage";
 import { importErrorResult, logImport } from "@/lib/import/failure";
 import { stripTracking } from "@/lib/import/platforms";
+import { createDuplicateCheck, duplicateBody } from "@/lib/import/duplicates";
 import { consumeAiQuota } from "@/lib/aiQuota";
 import { MAX_IMPORT_SCREENSHOTS, validateBase64Images } from "@/lib/imageInput";
 
@@ -15,7 +16,7 @@ export const maxDuration = 60;
 const MAX_TEXT_LENGTH = 50_000;
 
 export async function POST(request: NextRequest) {
-  let body: { text?: unknown; images?: unknown; sourceUrl?: unknown };
+  let body: { text?: unknown; images?: unknown; sourceUrl?: unknown; allowDuplicate?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -40,12 +41,16 @@ export async function POST(request: NextRequest) {
   const started = Date.now();
   const deadline = createDeadline(IMPORT_BUDGET_MS);
   try {
+    const duplicates = await createDuplicateCheck(body.allowDuplicate === true);
+    const known = duplicates.sameLink(sourceUrl);
+    if (known) return NextResponse.json(duplicateBody(known), { status: 409 });
+
     const limitMessage = await consumeAiQuota("import");
     if (limitMessage) return NextResponse.json({ error: limitMessage, reason: "rate_limited" }, { status: 429 });
 
     const parsed = await parseRecipeFromUserInput({ text, images: images.images, sourceUrl }, deadline);
     logImport({ source, outcome: "ok", stage: "parse", ms: Date.now() - started });
-    return NextResponse.json({ ...parsed, sourceUrl });
+    return NextResponse.json({ ...parsed, sourceUrl, sameName: duplicates.sameName(parsed.title) });
   } catch (error) {
     const { status, body } = importErrorResult(error, { source, stage: "parse", started, sourceUrl });
     return NextResponse.json(body, { status });

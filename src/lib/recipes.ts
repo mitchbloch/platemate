@@ -1,6 +1,6 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
-import type { Recipe, ParsedRecipe } from "./types";
+import type { Recipe, ParsedRecipe, SavedRecipeRef } from "./types";
 
 /** Convert Supabase row (snake_case) to Recipe (camelCase) */
 export function rowToRecipe(row: Record<string, unknown>): Recipe {
@@ -63,6 +63,20 @@ export async function listRecipes(): Promise<Recipe[]> {
 
   if (error) throw error;
   return (data ?? []).map(rowToRecipe);
+}
+
+/** The active household's recipes, with just what the duplicate check needs. */
+export async function listRecipeSources(): Promise<(SavedRecipeRef & { sourceUrl: string | null })[]> {
+  const supabase = await createClient();
+  const householdId = await getActiveHouseholdId();
+  const { data, error } = await supabase
+    .from("recipes")
+    .select("id, title, source_name, source_url")
+    .eq("household_id", householdId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ id: r.id, title: r.title, sourceName: r.source_name, sourceUrl: r.source_url }));
 }
 
 export async function getRecipe(id: string): Promise<Recipe | null> {

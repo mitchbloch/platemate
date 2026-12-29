@@ -105,6 +105,19 @@ Synthetic fixtures modeled on real page shapes, not copyrighted page dumps. The 
   - Adding and removing screenshots.
   - Submitting with images only.
 
+## Duplicate check (added 2026-12-29)
+
+Importing a recipe the household already has used to save a second copy silently. Now it is flagged, and the user can still add it.
+
+| When | Match | What happens |
+| --- | --- | --- |
+| Before the import is counted or anything is fetched, and again once a short link is resolved, before the Claude call | Same link: ignores `http`/`https`, `www.`/`m.`, a trailing slash, `#...`, tracking params and param order; every YouTube URL for one video matches | 409 `{ reason: "duplicate", duplicate }`. The form offers **View recipe** and **Import anyway** (resends with `allowDuplicate: true`, which skips both checks) |
+| On the review screen | Same name: ignores case, accents and punctuation | A note above the editor. Saving still works. It goes away if the name is changed |
+
+- Exact names only: "Best Lentil Soup" does not flag "Lentil Soup". Looser matching would raise false alarms.
+- Checked against the active household only. If the library can't be read, the import continues without the check.
+- Not covered: duplicates already in the library, and recipes from the generation chat, which already points out library matches.
+
 ## Verification
 
 1. `npm run test`, `npm run lint`, `npm run build`.
