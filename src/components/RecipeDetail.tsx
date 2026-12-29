@@ -9,6 +9,7 @@ import ShareRecipeButton from "./ShareRecipeButton";
 import RecipeContent from "./RecipeContent";
 import RecipeRating from "./RecipeRating";
 import EstimateNutritionButton from "./EstimateNutritionButton";
+import ServingsStepper from "./ServingsStepper";
 import type { RecipeRatings } from "@/lib/ratings";
 import { nutritionWarnings } from "@/lib/nutritionChecks";
 
@@ -20,16 +21,21 @@ export default function RecipeDetail({
   back = { href: "/recipes", label: "Back to recipes" },
   share = null,
   ratings,
+  initialServings,
 }: {
   recipe: Recipe;
   back?: { href: string; label: string };
   share?: RecipeShare | null;
   ratings: RecipeRatings;
+  /** Show amounts for this many servings, e.g. what the plan says */
+  initialServings?: number;
 }) {
   // The page keys this component on recipe.updatedAt, so after a save +
   // router.refresh() it remounts with the fresh row — no stale local copy.
   const [draft, setDraft] = useState<EditableRecipe | null>(null);
   const [saving, setSaving] = useState(false);
+  // Display only: nothing about the saved recipe changes
+  const [servings, setServings] = useState(initialServings ?? recipe.servings);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -146,6 +152,10 @@ export default function RecipeDetail({
 
       <RecipeContent
         recipe={recipe}
+        servings={servings}
+        servingsControl={
+          <ServingsStepper title={recipe.title} servings={servings} recipeServings={recipe.servings} onChange={setServings} />
+        }
         rating={<RecipeRating recipeId={recipe.id} ratings={ratings} />}
         nutritionAction={
           nutritionWarnings(recipe).length > 0 && (

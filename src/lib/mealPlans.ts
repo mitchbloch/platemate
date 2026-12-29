@@ -155,6 +155,26 @@ export async function addRecipeToMealPlan(
   return data.id;
 }
 
+/** Plan a meal for a number of servings; null goes back to the recipe's own.
+ *  Returns the recipe it is for, or null when the meal is no longer planned. */
+export async function setPlannedServings(
+  mealPlanId: string,
+  mealPlanRecipeId: string,
+  servings: number | null,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("meal_plan_recipes")
+    .update({ servings_override: servings })
+    .eq("id", mealPlanRecipeId)
+    .eq("meal_plan_id", mealPlanId)
+    .select("recipe_id")
+    .maybeSingle();
+
+  if (error) throw error;
+  return data?.recipe_id ?? null;
+}
+
 export async function removeRecipeFromMealPlan(mealPlanRecipeId: string): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase

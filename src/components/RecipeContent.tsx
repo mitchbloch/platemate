@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { SharedRecipe } from "@/lib/types";
 import { CUISINE_LABELS, DIETARY_FLAG_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
+import { formatAmount } from "@/lib/quantity";
 import NutritionBadge from "./NutritionBadge";
 
 type RecipeLike = SharedRecipe["recipe"];
@@ -8,12 +9,16 @@ type RecipeLike = SharedRecipe["recipe"];
 /** The read-only body of a recipe: meta chips, nutrition, ingredients,
  *  instructions, source link. Shared by the detail page and the public
  *  share page so the two can't drift. */
-export default function RecipeContent({ recipe: r, rating, nutritionAction }: {
+export default function RecipeContent({ recipe: r, rating, nutritionAction, servings = r.servings, servingsControl }: {
   recipe: RecipeLike & { nutritionStale?: boolean };
   rating?: ReactNode;
   nutritionAction?: ReactNode;
+  /** Show ingredient amounts for this many servings */
+  servings?: number;
+  servingsControl?: ReactNode;
 }) {
   const totalTime = r.totalTimeMinutes ?? 0;
+  const factor = r.servings > 0 ? servings / r.servings : 1;
   return (
     <>
       <div className="mb-6">
@@ -42,11 +47,12 @@ export default function RecipeContent({ recipe: r, rating, nutritionAction }: {
 
       <section className="mb-8">
         <h2 className="mb-3 font-display text-lg font-semibold text-text">Ingredients</h2>
+        {servingsControl && <div className="mb-3">{servingsControl}</div>}
         <ul className="space-y-1.5">
           {r.ingredients.map((ing, i) => (
             <li key={i} className="text-text-secondary">
               <span className="font-medium text-text">
-                {ing.quantity !== null && `${ing.quantity} `}
+                {ing.quantity !== null && `${formatAmount(ing.quantity * factor)} `}
                 {ing.unit && `${ing.unit} `}
               </span>
               {ing.name}
@@ -58,6 +64,12 @@ export default function RecipeContent({ recipe: r, rating, nutritionAction }: {
 
       <section className="mb-8">
         <h2 className="mb-3 font-display text-lg font-semibold text-text">Instructions</h2>
+        {factor !== 1 && (
+          <p className="mb-3 rounded-xl border border-gold-light bg-gold-light/50 p-3 text-sm text-text">
+            These steps are written for {r.servings} {r.servings === 1 ? "serving" : "servings"}. Adjust any amounts,
+            cooking times and pan sizes they mention.
+          </p>
+        )}
         <ol className="list-decimal space-y-3 pl-5">
           {r.instructions.map((step, i) => (
             <li key={i} className="leading-relaxed text-text-secondary">{step}</li>

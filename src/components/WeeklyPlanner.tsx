@@ -15,6 +15,7 @@ import { matchesRatingFilter, RATING_FILTERS, parseRatingFilter, type RatingAver
 import AverageRating from "./AverageRating";
 import FilterSelect from "./FilterSelect";
 import RecipeSearchInput from "./RecipeSearchInput";
+import ServingsStepper from "./ServingsStepper";
 import NutritionBadge from "./NutritionBadge";
 import WeeklyNutritionSummary from "./WeeklyNutritionSummary";
 
@@ -85,13 +86,19 @@ export default function WeeklyPlanner({
   };
   useUrlMirror(pickerParams);
 
-  /** Link to a recipe that knows how to bring you back here. */
-  function recipeHref(recipeId: string): string {
+  /** Link to a recipe that knows how to bring you back here, showing the
+   *  amounts for the servings planned. */
+  function recipeHref(recipeId: string, servings?: number | null): string {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(pickerParams)) if (v) qs.set(k, v);
     const from = qs.toString() ? `/plan?${qs}` : "/plan";
-    return `/recipes/${recipeId}?from=${encodeURIComponent(from)}`;
+    return `/recipes/${recipeId}?from=${encodeURIComponent(from)}${servings ? `&servings=${servings}` : ""}`;
   }
+
+  // Servings each changed meal had when the grocery list was made, by meal ID.
+  // Putting a meal back to them makes the list right again.
+  const [listedServings, setListedServings] = useState<Record<string, number | null>>({});
+  const groceryListOutdated = meals.some((m) => m.id in listedServings && listedServings[m.id] !== m.servingsOverride);
 
   // Completion flow
   const [showCompletePrompt, setShowCompletePrompt] = useState(false);
@@ -154,6 +161,7 @@ export default function WeeklyPlanner({
   const fetchWeekData = useCallback(async (week: string) => {
     const token = ++fetchSeq.current;
     setLoading(true);
+    setListedServings({});
     try {
       const res = await fetch(`/api/meal-plans?week=${week}`);
       if (!res.ok) throw new Error("Failed to fetch");
@@ -288,6 +296,51 @@ export default function WeeklyPlanner({
     }
   }
 
+  // ── Servings ──
+
+  // One save at a time per meal: taps made meanwhile are combined and sent
+  // next, so a slow early request can't overwrite a later one.
+  const servingsSaves = useRef(new Map<string, { saved: number | null; wanted: number | null }>());
+
+  async function changeServings(meal: MealWithRecipe, servings: number) {
+    // Null follows the recipe, also when its servings are corrected later
+    const wanted = servings === meal.recipe.servings ? null : servings;
+    const show = (servingsOverride: number | null) =>
+      setMeals((prev) => prev.map((m) => (m.id === meal.id ? { ...m, servingsOverride } : m)));
+    show(wanted);
+
+    const running = servingsSaves.current.get(meal.id);
+    if (running) {
+      running.wanted = wanted;
+      return;
+    }
+    const before = meal.servingsOverride;
+    const save = { saved: before, wanted };
+    servingsSaves.current.set(meal.id, save);
+    const week = fetchSeq.current;
+    try {
+      while (save.saved !== save.wanted) {
+        const sending = save.wanted;
+        const res = await fetch(`/api/meal-plans/${meal.mealPlanId}/recipes/${meal.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ servings: sending }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error);
+        save.saved = sending;
+        if (data.groceryListOutdated && week === fetchSeq.current) {
+          setListedServings((prev) => (meal.id in prev ? prev : { ...prev, [meal.id]: before }));
+        }
+      }
+    } catch (err) {
+      show(save.saved);
+      alert((err instanceof Error && err.message) || "Couldn't change the servings");
+    } finally {
+      servingsSaves.current.delete(meal.id);
+    }
+  }
+
   // ── Complete Week ──
 
   async function completeWeek() {
@@ -415,6 +468,18 @@ export default function WeeklyPlanner({
 
       {!loading && (
         <>
+          {groceryListOutdated && (
+            <div role="status" className="rounded-2xl border border-gold-light bg-gold-light/50 p-4 text-sm text-text">
+              <p>
+                Your grocery list was made before you changed the servings. Regenerate it to update the amounts.
+                That starts recipe items over, unticked and without your edits.
+              </p>
+              <Link href="/grocery" className="mt-1 inline-flex min-h-11 items-center font-medium text-primary hover:text-primary-dark">
+                Go to grocery list &rarr;
+              </Link>
+            </div>
+          )}
+
           {/* Planned Meals */}
           {meals.length === 0 ? (
             <div className="rounded-2xl border-2 border-dashed border-border py-12 text-center">
@@ -439,7 +504,9 @@ export default function WeeklyPlanner({
                         <MealCard
                           key={meal.id}
                           meal={meal}
+                          href={recipeHref(meal.recipeId, meal.servingsOverride)}
                           onRemove={() => removeMeal(meal)}
+                          onServings={(servings) => changeServings(meal, servings)}
                         />
                       ))}
                     </div>
@@ -643,10 +710,14 @@ export default function WeeklyPlanner({
 
 function MealCard({
   meal,
+  href,
   onRemove,
+  onServings,
 }: {
   meal: MealWithRecipe;
+  href: string;
   onRemove: () => void;
+  onServings: (servings: number) => void;
 }) {
   const r = meal.recipe;
   return (
@@ -659,7 +730,7 @@ function MealCard({
       >
         &times;
       </button>
-      <Link href={`/recipes/${r.id}`}>
+      <Link href={href}>
         <h3 className="mb-1 pr-6 font-medium text-text hover:text-primary transition-colors">
           {r.title}
         </h3>
@@ -674,10 +745,12 @@ function MealCard({
           </span>
         )}
         {r.totalTimeMinutes && <span>{r.totalTimeMinutes} min</span>}
-        <span>{meal.servingsOverride ?? r.servings} servings</span>
       </div>
       <div className="mt-2">
         <NutritionBadge recipe={r} compact />
+      </div>
+      <div className="mt-2">
+        <ServingsStepper title={r.title} servings={meal.servingsOverride ?? r.servings} recipeServings={r.servings} onChange={onServings} />
       </div>
     </div>
   );

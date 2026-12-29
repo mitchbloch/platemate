@@ -345,13 +345,15 @@ Branch `feature/nutrition-accuracy`.
 - [x] One badge implementation, levels in words; low-cholesterol/low-sodium labels from the numbers
 - [x] Picker: nutrition on suggestions, "Heart-healthy first", weekly totals while choosing
 - [x] Removed `dietaryCheck.ts` (never used)
-- [ ] USER: run migration 023 before merging, then check one week on the live site
+- [x] Migration 023 applied; merged 2026-12-29 (PR #52)
+- [ ] USER: check one week and one Re-estimate on the live site
 
-### Next: Servings per planned meal
-Plan a recipe for more or fewer servings (double a lunch for meal prep) and have the ingredients and grocery list follow.
-- [ ] Servings stepper with a "Double" shortcut on each planned meal, saved in `meal_plan_recipes.servings_override` (the grocery list and weekly nutrition already use it; nothing sets it yet)
-- [ ] Recipe page: a servings control that shows scaled ingredient amounts without changing the recipe
-- [ ] Say so when the grocery list was made before the servings changed
+### Servings per planned meal
+Branch `feature/planned-servings`. Owner request 2026-12-29. No migration: the column existed, nothing set it.
+- [x] Plan: servings buttons, Double and Reset on each planned meal; grocery amounts and weekly nutrition follow
+- [x] Plan: reminder when the change affects a grocery list that was already made
+- [x] Recipe page: scaled ingredient amounts, opening at the planned servings from the plan
+- [ ] Batch 4: regenerate keeps ticks and edits, so the reminder no longer has to warn about them
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness
