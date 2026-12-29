@@ -48,6 +48,18 @@ describe("extractImportSource — web", () => {
     expect(source.sections[0].text).toContain("Fresh parsley, to serve");
   });
 
+  it("reads the page text when the structured data is oversized", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubFetch({ [URL_]: () => htmlResponse(siteRecipePage({ description: "x".repeat(60_000), filler: 5_000 })) });
+    const source = await extractImportSource(URL_, deadline());
+    expect(source.sections).toHaveLength(1);
+    expect(source.sections[0].label).toBe("PAGE TEXT");
+    expect(source.sections[0].text.length).toBeLessThanOrEqual(60_000);
+    expect(source.imageUrl).toBe("https://cdn.example.com/lentil-1x1.jpg");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("using page text"));
+    warn.mockRestore();
+  });
+
   it("falls back to page text (not HTML) when there is no Recipe JSON-LD", async () => {
     const url = "https://stealthhealthlife.substack.com/p/chili";
     stubFetch({ [url]: () => htmlResponse(blogPostPage) });

@@ -31,7 +31,7 @@ export const hangingResponse: Route = (init) =>
 
 // ── Recipe site (WP Recipe Maker / Yoast @graph shape) ──
 
-export const siteRecipePage = (opts: { filler?: number } = {}) => `<!doctype html><html><head>
+export const siteRecipePage = (opts: { filler?: number; description?: string } = {}) => `<!doctype html><html><head>
 <title>Lentil Soup | Example Kitchen</title>
 <meta property="og:site_name" content="Example Kitchen">
 <meta property="og:image" content="/og/lentil.jpg">
@@ -42,6 +42,7 @@ export const siteRecipePage = (opts: { filler?: number } = {}) => `<!doctype htm
     {
       "@type": "Recipe",
       name: "Lentil Soup",
+      description: opts.description,
       image: ["https://cdn.example.com/lentil-1x1.jpg"],
       recipeYield: ["4", "4 servings"],
       totalTime: "PT45M",

@@ -4,10 +4,11 @@ import { listRecipes } from "@/lib/recipes";
 import { getHousehold } from "@/lib/household";
 import { getActiveHouseholdId } from "@/lib/supabase/auth";
 import { RECIPE_MODEL } from "@/lib/models";
+import { consumeAiQuota } from "@/lib/aiQuota";
+import { createDeadline } from "@/lib/import/fetchPage";
 import {
   GenerationConflictError,
   appendTurn,
-  countHouseholdTurnsSince,
   createGeneration,
   getGeneration,
   listActiveGenerations,
@@ -16,7 +17,6 @@ import {
   GENERATION_EFFORT,
   GENERATION_RESPONSE_SCHEMA,
   MAX_TURNS,
-  MAX_TURNS_PER_DAY,
   buildSystemBlocks,
   countUserTurns,
   toApiMessages,
@@ -28,6 +28,9 @@ import type { GenerationMessage } from "@/lib/types";
 
 // A full recipe draft with nutrition can take 10–20s
 export const maxDuration = 60;
+/** Stop before maxDuration: past it Vercel ends the function, but the Claude
+ *  call would carry on and still be billed. */
+const GENERATE_BUDGET_MS = 55_000;
 
 let anthropicClient: Anthropic | null = null;
 function getAnthropic(): Anthropic {
@@ -46,6 +49,7 @@ export async function GET() {
 
 /** POST — one turn: user message (+ photos) → Claude → persisted reply. */
 export async function POST(request: NextRequest) {
+  const deadline = createDeadline(GENERATE_BUDGET_MS);
   try {
     const parsed = validateGenerateRequest(await request.json().catch(() => null));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -57,25 +61,28 @@ export async function POST(request: NextRequest) {
     if (countUserTurns(generation?.messages ?? []) >= MAX_TURNS) {
       return NextResponse.json({ error: `This chat has reached ${MAX_TURNS} messages — save the draft or start a new one` }, { status: 409 });
     }
-    // Spend ceiling: every turn is a Sonnet call; new chats don't reset it
-    if ((await countHouseholdTurnsSince(24)) >= MAX_TURNS_PER_DAY) {
-      return NextResponse.json({ error: "Your household has hit today's limit for recipe generation — try again tomorrow" }, { status: 429 });
-    }
 
     const [householdId, recipes] = await Promise.all([getActiveHouseholdId(), listRecipes()]);
     const household = await getHousehold(householdId);
     if (!household) return NextResponse.json({ error: "Household not found" }, { status: 404 });
 
-    const response = await getAnthropic().messages.create({
-      model: RECIPE_MODEL,
-      max_tokens: 16000,
-      system: buildSystemBlocks(household, recipes),
-      messages: [
-        ...toApiMessages(generation?.messages ?? []),
-        { role: "user", content: userTurnContent(message, images) },
-      ],
-      output_config: { effort: GENERATION_EFFORT, format: { type: "json_schema", schema: GENERATION_RESPONSE_SCHEMA } },
-    });
+    const limitMessage = await consumeAiQuota("generate");
+    if (limitMessage) return NextResponse.json({ error: limitMessage, reason: "rate_limited" }, { status: 429 });
+
+    const response = await getAnthropic().messages.create(
+      {
+        model: RECIPE_MODEL,
+        max_tokens: 16000,
+        system: buildSystemBlocks(household, recipes),
+        messages: [
+          ...toApiMessages(generation?.messages ?? []),
+          { role: "user", content: userTurnContent(message, images) },
+        ],
+        output_config: { effort: GENERATION_EFFORT, format: { type: "json_schema", schema: GENERATION_RESPONSE_SCHEMA } },
+      },
+      // No retries: each one is another paid call that the daily limit doesn't see
+      { timeout: deadline.remainingMs(), signal: deadline.signal, maxRetries: 0 },
+    );
 
     if (response.stop_reason === "refusal") {
       return NextResponse.json({ error: "The assistant declined that request" }, { status: 422 });
