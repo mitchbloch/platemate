@@ -319,11 +319,17 @@ Branch `feature/ai-spend-caps`.
 - [x] Both import routes and generation count each attempt before calling Claude; replaces the per-household count
 - [x] Generation makes one attempt with a 55 s budget; oversized structured data falls back to page text
 - [x] Tests, including the real migration run in an in-memory Postgres (PGlite)
-- [ ] USER: run migration 020 in the Supabase SQL Editor **before** merging (imports and generation fail without it)
-- [ ] USER: after merge, import one recipe and check that a row appears in `ai_usage_events`
+- [x] Migration 020 applied and merged 2026-12-29 (PR #47); a real import was counted
+
+### Batch 2: Backups and health check
+Branch `feature/backups-and-health`.
+- [x] Nightly encrypted backup in the private repo `mitchbloch/platemate-backups`, with a restore check on every run; first real run passed 2026-12-29
+- [x] Current schema saved with every backup; `docs/RUNBOOK.md` says how to rebuild from it
+- [x] `/api/health` behind its own key, checked daily from the backups repo
+- [ ] USER: open one backup with the key from the password manager
+- [ ] USER: set `HEALTH_CHECK_KEY` in Vercel and GitHub before merging
 
 ### Later batches
-- [ ] Batch 2: backups, schema baseline, health check
 - [ ] Batch 3: nutrition correctness
 - [ ] Batch 4: regenerate the grocery list without losing changes
 - [ ] Batches 5 to 10: shopping mode, week handling, imports, performance, nutrition depth, cook mode

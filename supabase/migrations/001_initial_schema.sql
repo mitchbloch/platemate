@@ -1,5 +1,6 @@
 -- Platemate initial schema
--- Run this in Supabase SQL Editor
+-- Historical: these early migrations don't all replay on an empty database.
+-- To rebuild one, see docs/RUNBOOK.md.
 
 -- Enable UUID generation
 create extension if not exists "uuid-ossp";
