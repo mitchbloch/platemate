@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getMealPlanRecipeIds } from "@/lib/mealPlans";
 import { logCookedRecipes } from "@/lib/recipeHistory";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +53,6 @@ export async function POST(
 
     return NextResponse.json({ logged });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to complete meal plan";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to complete meal plan");
   }
 }

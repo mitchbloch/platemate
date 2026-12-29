@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getLastCookedDates } from "@/lib/recipeHistory";
 
 export async function GET() {
@@ -6,7 +7,6 @@ export async function GET() {
     const lastCookedDates = await getLastCookedDates();
     return NextResponse.json(lastCookedDates);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to fetch recipe history";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch recipe history");
   }
 }

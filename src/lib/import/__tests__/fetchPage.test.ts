@@ -58,6 +58,13 @@ describe("assertPublicHttpUrl", () => {
     expect(() => assertPublicHttpUrl("javascript:alert(1)")).toThrow();
   });
 
+  it("rejects ports other than the web's own", () => {
+    for (const url of ["http://example.com:9001/", "https://example.com:8443/", "http://example.com:22/"]) {
+      expect(() => assertPublicHttpUrl(url), url).toThrow("port");
+    }
+    for (const url of ["http://example.com:80/", "https://example.com:443/"]) expect(() => assertPublicHttpUrl(url)).not.toThrow();
+  });
+
   it("rejects malformed URLs", () => {
     expect(() => assertPublicHttpUrl("not a url")).toThrow("Invalid URL");
   });
@@ -115,6 +122,13 @@ describe("assertPublicHttpUrl", () => {
     }
   });
 
+  it("rejects reserved IPv6 forms that can lead to other networks", () => {
+    for (const ip of ["64:ff9b:1::808:808", "::ffff:0:8.8.8.8", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "fec0::1", "feff::1"]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    expect(isPrivateAddress("2001:4860:4860::8888")).toBe(false);
+  });
+
   it("allows NAT64/6to4 wrappers around public IPv4", () => {
     expect(() => assertPublicHttpUrl("http://[64:ff9b::5db8:d822]/")).not.toThrow();
     expect(() => assertPublicHttpUrl("http://[2002:5db8:d822::1]/")).not.toThrow();
@@ -162,6 +176,12 @@ describe("fetchPage", () => {
       const err = await failure(fetchPage("https://short.example/x", opts()));
       expect(err.reason).toBe("unsupported");
       expect(calls).toHaveLength(1); // never fetched the metadata endpoint
+    });
+
+    it("rejects a redirect to an unusual port", async () => {
+      routes["https://a.com/"] = () => redirect("http://a.com:9001/admin");
+      expect((await failure(fetchPage("https://a.com/", opts()))).reason).toBe("unsupported");
+      expect(calls).toHaveLength(1);
     });
 
     it("rejects a hostname that resolves to a private address", async () => {

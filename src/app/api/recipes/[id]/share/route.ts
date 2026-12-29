@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getActiveShare, getOrCreateShare, revokeShare } from "@/lib/recipeShares";
 import { getRecipe } from "@/lib/recipes";
 
@@ -11,8 +12,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     return NextResponse.json(await getActiveShare(id));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to load share";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to load share");
   }
 }
 
@@ -26,8 +26,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     if (!recipe) return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     return NextResponse.json(await getOrCreateShare({ id: recipe.id, householdId: recipe.householdId }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create share link";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to create share link");
   }
 }
 
@@ -39,7 +38,6 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     if (share) await revokeShare(share.id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to stop sharing";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to stop sharing");
   }
 }

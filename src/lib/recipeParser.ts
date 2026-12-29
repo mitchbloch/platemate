@@ -2,6 +2,7 @@ import Anthropic, { APIConnectionTimeoutError, APIUserAbortError } from "@anthro
 import type { ParsedRecipe, Ingredient, DietaryFlag, NutritionInfo } from "./types";
 import { withNutrientFlags } from "./nutritionChecks";
 import {
+  NUTRITION_KEYS,
   CUISINES,
   MEAL_TYPES,
   DIFFICULTIES,
@@ -23,7 +24,6 @@ function getAnthropic(): Anthropic {
   return (anthropicClient ??= new Anthropic());
 }
 
-const NUTRITION_KEYS = ["calories", "protein", "carbs", "fat", "saturatedFat", "cholesterol", "fiber", "sodium"] as const;
 
 export const NUTRITION_JSON_SCHEMA = {
   type: "object",

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getMealPlanWithRecipes, createMealPlan } from "@/lib/mealPlans";
 import { isWeekStart, WEEK_START_ERROR } from "@/lib/weekDates";
 
@@ -15,8 +16,7 @@ export async function GET(request: NextRequest) {
     const result = await getMealPlanWithRecipes(week);
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to fetch meal plan";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch meal plan");
   }
 }
 
@@ -34,7 +34,6 @@ export async function POST(request: NextRequest) {
     const id = await createMealPlan(body.weekStart, body.notes);
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create meal plan";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to create meal plan");
   }
 }

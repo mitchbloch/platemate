@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { deleteGroceryList, updateGroceryList } from "@/lib/groceryList";
 
 export async function PATCH(
@@ -14,11 +15,7 @@ export async function PATCH(
     });
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to update grocery list";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to update grocery list");
   }
 }
 
@@ -31,10 +28,6 @@ export async function DELETE(
     await deleteGroceryList(id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to delete grocery list";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to delete grocery list");
   }
 }

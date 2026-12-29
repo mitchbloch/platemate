@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import {
   addGroceryListItem,
   updateGroceryListItem,
@@ -30,9 +31,7 @@ export async function POST(
 
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to add item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to add item");
   }
 }
 
@@ -63,9 +62,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to update item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to update item");
   }
 }
 
@@ -83,8 +80,6 @@ export async function DELETE(request: NextRequest) {
     await deleteGroceryListItem(body.itemId);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to delete item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to delete item");
   }
 }

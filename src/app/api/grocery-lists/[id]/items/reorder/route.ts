@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { bulkUpdateSortOrder } from "@/lib/groceryList";
 
 export async function PUT(request: NextRequest) {
@@ -21,8 +22,6 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to reorder items";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to reorder items");
   }
 }

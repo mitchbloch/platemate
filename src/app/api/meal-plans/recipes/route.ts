@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getMealPlanByWeek, createMealPlan, addRecipeToMealPlan } from "@/lib/mealPlans";
+import { MEAL_TYPES } from "@/lib/recipeValidation";
 import { isWeekStart, WEEK_START_ERROR } from "@/lib/weekDates";
 
 /** Add a recipe to a meal plan. Auto-creates the plan if it doesn't exist for the given week. */
@@ -18,6 +20,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: WEEK_START_ERROR }, { status: 400 });
     }
 
+    if (typeof body.recipeId !== "string" || !MEAL_TYPES.includes(body.mealType)) {
+      return NextResponse.json({ error: "Invalid recipeId or mealType" }, { status: 400 });
+    }
+
     // Get or create the meal plan for this week
     let plan = await getMealPlanByWeek(body.weekStart);
     if (!plan) {
@@ -26,9 +32,9 @@ export async function POST(request: NextRequest) {
     }
 
     const id = await addRecipeToMealPlan(plan.id, body.recipeId, body.mealType);
+    if (!id) return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     return NextResponse.json({ planId: plan.id, id }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to add recipe to meal plan";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to add recipe to meal plan");
   }
 }

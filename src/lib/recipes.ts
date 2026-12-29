@@ -1,33 +1,36 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
 import { withNutrientFlags } from "./nutritionChecks";
+import { cleanStoredRecipe, type NewRecipe } from "./recipeValidation";
 import type { Recipe, ParsedRecipe, SavedRecipeRef } from "./types";
 
 /** Convert Supabase row (snake_case) to Recipe (camelCase) */
 export function rowToRecipe(row: Record<string, unknown>): Recipe {
-  const nutrition = {
-    ingredients: row.ingredients as Recipe["ingredients"],
-    nutrition: row.nutrition as Recipe["nutrition"],
-    nutritionStale: (row.nutrition_stale as boolean) ?? false,
-  };
+  const recipe = cleanStoredRecipe({
+    title: row.title,
+    sourceUrl: row.source_url,
+    sourceName: row.source_name,
+    description: row.description,
+    cuisine: row.cuisine,
+    mealType: row.meal_type,
+    difficulty: row.difficulty,
+    servings: row.servings,
+    totalTimeMinutes: row.total_time_minutes,
+    ingredients: row.ingredients,
+    instructions: row.instructions,
+    nutrition: row.nutrition,
+    dietaryFlags: row.dietary_flags,
+    tags: row.tags,
+    imageUrl: row.image_url,
+    isSlowCooker: row.is_slow_cooker,
+  });
+  const nutritionStale = row.nutrition_stale === true;
   return {
     id: row.id as string,
     householdId: row.household_id as string,
-    title: row.title as string,
-    sourceUrl: row.source_url as string | null,
-    sourceName: row.source_name as string | null,
-    description: row.description as string | null,
-    cuisine: row.cuisine as Recipe["cuisine"],
-    mealType: row.meal_type as Recipe["mealType"],
-    difficulty: row.difficulty as Recipe["difficulty"],
-    servings: row.servings as number,
-    totalTimeMinutes: row.total_time_minutes as number | null,
-    ...nutrition,
-    instructions: row.instructions as string[],
-    dietaryFlags: withNutrientFlags((row.dietary_flags as Recipe["dietaryFlags"]) ?? [], nutrition),
-    tags: row.tags as string[],
-    imageUrl: row.image_url as string | null,
-    isSlowCooker: row.is_slow_cooker as boolean,
+    ...recipe,
+    nutritionStale,
+    dietaryFlags: withNutrientFlags(recipe.dietaryFlags, { ...recipe, nutritionStale }),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
@@ -36,11 +39,11 @@ export function rowToRecipe(row: Record<string, unknown>): Recipe {
 /** What can be saved beyond what an import or a draft contains */
 type SavedFields = { sourceUrl?: string | null; nutritionStale?: boolean };
 
-/** Convert Recipe/ParsedRecipe (camelCase) to Supabase row (snake_case) */
-function recipeToRow(recipe: ParsedRecipe & SavedFields) {
+/** Convert a new recipe (camelCase) to Supabase row (snake_case) */
+function recipeToRow(recipe: NewRecipe) {
   return {
     title: recipe.title,
-    source_url: recipe.sourceUrl ?? null,
+    source_url: recipe.sourceUrl,
     source_name: recipe.sourceName,
     description: recipe.description,
     cuisine: recipe.cuisine,
@@ -51,7 +54,7 @@ function recipeToRow(recipe: ParsedRecipe & SavedFields) {
     ingredients: recipe.ingredients,
     instructions: recipe.instructions,
     nutrition: recipe.nutrition,
-    nutrition_stale: recipe.nutritionStale === true,
+    nutrition_stale: recipe.nutritionStale,
     dietary_flags: recipe.dietaryFlags,
     tags: recipe.tags,
     image_url: recipe.imageUrl,
@@ -116,9 +119,8 @@ export async function recipeIdInActiveHousehold(id: string): Promise<string | nu
   return data?.id ?? null;
 }
 
-export async function createRecipe(
-  recipe: ParsedRecipe & SavedFields,
-): Promise<string> {
+/** Save a recipe that passed `validateRecipeCreate`. */
+export async function createRecipe(recipe: NewRecipe): Promise<string> {
   const supabase = await createClient();
   const householdId = await getActiveHouseholdId();
   const { data, error } = await supabase

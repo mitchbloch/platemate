@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGeneration, markGenerationSaved } from "@/lib/recipeGenerations";
 import { createRecipe } from "@/lib/recipes";
+import { validateRecipeCreate } from "@/lib/recipeValidation";
 
 /** POST — save the chat's current draft as a recipe and link the chat to it. */
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,7 +14,10 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     }
     if (!generation.draft) return NextResponse.json({ error: "There's no recipe draft to save yet" }, { status: 400 });
 
-    const recipeId = await createRecipe({ ...generation.draft, sourceUrl: null });
+    const result = validateRecipeCreate({ ...generation.draft, sourceUrl: null });
+    if (!result.ok) return NextResponse.json({ error: `${result.error}. Ask for a change, then save again.` }, { status: 400 });
+
+    const recipeId = await createRecipe(result.recipe);
     await markGenerationSaved(id, recipeId);
     return NextResponse.json({ id: recipeId }, { status: 201 });
   } catch (error) {

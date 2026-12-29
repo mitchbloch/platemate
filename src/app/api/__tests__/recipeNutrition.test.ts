@@ -19,7 +19,7 @@ import { POST } from "../recipes/[id]/nutrition/route";
 
 const nutrition = { calories: 400, protein: 20, carbs: 50, fat: 13, saturatedFat: 3, cholesterol: 40, fiber: 6, sodium: 500 };
 const rice = { name: "rice", quantity: 2, unit: "cup", preparation: null, category: "grain", raw: "2 cup rice" };
-const recipe = { id: "r1", title: "Rice Bowl", servings: 4, ingredients: [rice], nutrition, updatedAt: "t1" } as unknown as Recipe;
+const recipe = { id: "r1", title: "Rice Bowl", servings: 4, ingredients: [rice], instructions: ["Cook"], tags: [], nutrition, updatedAt: "t1" } as unknown as Recipe;
 const ctx = { params: Promise.resolve({ id: "r1" }) };
 const patch = (body: unknown) => PATCH(new NextRequest("http://x", { method: "PATCH", body: JSON.stringify(body) }), ctx);
 const estimate = () => POST(new Request("http://x", { method: "POST" }), ctx);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import {
   getPinnedItems,
   addPinnedItem,
@@ -18,9 +19,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ pinned, frequent });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch pinned items";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch pinned items");
   }
 }
 
@@ -45,9 +44,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to add pinned item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to add pinned item");
   }
 }
 
@@ -69,9 +66,7 @@ export async function PATCH(request: NextRequest) {
     const item = await updatePinnedItem(id, result.updates);
     return NextResponse.json(item);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to update pinned item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to update pinned item");
   }
 }
 
@@ -89,8 +84,6 @@ export async function DELETE(request: NextRequest) {
     await removePinnedItem(body.id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to remove pinned item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to remove pinned item");
   }
 }

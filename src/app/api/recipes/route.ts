@@ -1,31 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { listRecipes, createRecipe } from "@/lib/recipes";
+import { validateRecipeCreate } from "@/lib/recipeValidation";
 
 export async function GET() {
   try {
     const recipes = await listRecipes();
     return NextResponse.json(recipes);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to fetch recipes";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch recipes");
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-
-    if (!body.title || !body.ingredients || !body.instructions) {
-      return NextResponse.json(
-        { error: "Missing required fields: title, ingredients, instructions" },
-        { status: 400 },
-      );
+    const result = validateRecipeCreate(await request.json().catch(() => null));
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
-    const id = await createRecipe(body);
+    const id = await createRecipe(result.recipe);
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create recipe";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to create recipe");
   }
 }

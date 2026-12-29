@@ -1,6 +1,6 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
-import { rowToRecipe } from "./recipes";
+import { recipeIdInActiveHousehold, rowToRecipe } from "./recipes";
 import type { MealPlan, MealPlanRecipe, Recipe, MealType } from "./types";
 
 // ── Row Converters ──
@@ -109,12 +109,10 @@ export async function getMealPlanWithRecipes(weekStart: string): Promise<{
 
   if (error) throw error;
 
-  const meals = (data ?? []).map((row) => {
-    const recipeRow = row.recipe as Record<string, unknown>;
-    return {
-      ...rowToMealPlanRecipe(row),
-      recipe: rowToRecipe(recipeRow),
-    };
+  const meals = (data ?? []).flatMap((row) => {
+    const recipeRow = row.recipe as Record<string, unknown> | null;
+    // Null when the recipe belongs to a household this person isn't in
+    return recipeRow ? [{ ...rowToMealPlanRecipe(row), recipe: rowToRecipe(recipeRow) }] : [];
   });
 
   return { plan, meals };
@@ -132,11 +130,14 @@ export async function getMealPlanRecipeIds(mealPlanId: string): Promise<string[]
   return (data ?? []).map((row) => row.recipe_id);
 }
 
+/** Returns the planned meal's ID, or null when the recipe isn't one of the
+ *  active household's. */
 export async function addRecipeToMealPlan(
   mealPlanId: string,
   recipeId: string,
   mealType: MealType,
-): Promise<string> {
+): Promise<string | null> {
+  if (!(await recipeIdInActiveHousehold(recipeId))) return null;
   const supabase = await createClient();
   const householdId = await getActiveHouseholdId();
   const { data, error } = await supabase

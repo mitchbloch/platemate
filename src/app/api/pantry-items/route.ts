@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiError } from "@/lib/apiError";
 import { getPantryItems, addPantryItem, removePantryItem } from "@/lib/pantryItems";
 
 export async function GET() {
@@ -6,9 +7,7 @@ export async function GET() {
     const items = await getPantryItems();
     return NextResponse.json(items);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch pantry items";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to fetch pantry items");
   }
 }
 
@@ -26,9 +25,7 @@ export async function POST(request: NextRequest) {
     const item = await addPantryItem(body.name);
     return NextResponse.json(item, { status: 201 });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to add pantry item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to add pantry item");
   }
 }
 
@@ -46,8 +43,6 @@ export async function DELETE(request: NextRequest) {
     await removePantryItem(body.id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Failed to remove pantry item";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiError(error, "Failed to remove pantry item");
   }
 }
