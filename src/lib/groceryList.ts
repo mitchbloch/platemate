@@ -137,6 +137,22 @@ export async function getOrCreateGroceryListByWeek(
   return { list, items };
 }
 
+/** Whether an open grocery list was already made from this plan's recipe, so
+ *  its amounts no longer match after the plan changes. */
+export async function groceryListHasRecipe(mealPlanId: string, recipeId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_list_items")
+    .select("id, grocery_lists!inner(meal_plan_id, status)")
+    .eq("grocery_lists.meal_plan_id", mealPlanId)
+    .neq("grocery_lists.status", "completed")
+    // A jsonb column: an array argument would be sent as a Postgres array
+    .contains("recipe_ids", JSON.stringify([recipeId]))
+    .limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 // ── Generate ──
 
 export function generateGroceryItems(

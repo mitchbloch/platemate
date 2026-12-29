@@ -24,6 +24,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - **Graceful degradation**: any `ImportFailure` (blocked, private, not found, no recipe) → 422 `{ reason, canPaste, sourceUrl }` → form switches to Paste Text with the link kept. Never bypass bot challenges; honest `Platemate/1.0` User-Agent, one fetch per pasted link, never retry under another identity
 - **Drift check**: `npm run eval:import` (one live URL per source; `-- --parse` adds Claude, a few cents) — run when an import source misbehaves or before touching `src/lib/import/`
 - **Unordered meal sets**: weekly planner uses sets (not day-assigned grids) — matches actual workflow
+- **Servings per planned meal**: `meal_plan_recipes.servings_override` is a serving count, null when it matches the recipe. `ingredientMerge` and the weekly nutrition scale by it; the recipe page takes `?servings=` for display only
 - **Weeks start Sunday**: grocery shopping + first cook is Sunday
 - **Current week is server-owned**: pages compute it with `getWeekStart()` (America/New_York) and pass it down; client code never derives it from the device clock. Which week opens is decided in `src/lib/defaultWeek.ts`
 - **Grocery sync** (Phase 11): check-offs go through the queue in `src/lib/grocerySync.ts` (retried, stored on the device); pending changes win over server data. `useGroceryRealtime` owns the change feed, the private `grocery-live:<listId>` broadcast channel and the catch-up reads
@@ -53,6 +54,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/mealPlans.ts` — Meal plan DAL (CRUD, getWeekStart, joined recipe queries)
 - `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent batch logging, last-cooked dates)
 - `src/lib/ratings.ts` + `src/lib/recipeRatings.ts` — Star ratings: client-safe rules (average, filter, sort) and the DAL. One rating per person; cards and filters use the household average. `recipe_history.rating` is unused
+- `src/lib/quantity.ts` — Serving limits, amount scaling and "1 1/2" formatting
 - `src/lib/recommendations.ts` — Suggestion engine (recency scoring + cuisine variety penalty)
 - `src/lib/ingredientMerge.ts` — Ingredient normalization, dedup, quantity merging (Phase 4); keys on `shoppingName` (Phase 8C)
 - `src/lib/shoppingName.ts` — Shopping-name prompt rules + normalizer shared by the parser and the backfill script
