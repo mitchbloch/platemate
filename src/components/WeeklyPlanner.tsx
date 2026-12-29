@@ -3,7 +3,9 @@
 import { useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useListPlan } from "@/hooks/useListPlan";
 import { useUrlMirror } from "@/hooks/useUrlMirror";
+import { isListOutdated, planSnapshot, type ListPlan } from "@/lib/listPlan";
 import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import type { Recipe, MealPlan, MealPlanRecipe, CuisineType, MealType } from "@/lib/types";
 import { CUISINE_LABELS, MEAL_TYPE_LABELS } from "@/lib/types";
@@ -25,6 +27,7 @@ interface WeeklyPlannerProps {
   initialRecipes: Recipe[];
   initialPlan: MealPlan | null;
   initialMeals: MealWithRecipe[];
+  initialListPlan: ListPlan;
   initialWeekStart: string;
   /** This week, as the server sees it. */
   currentWeekStart: string;
@@ -44,6 +47,7 @@ export default function WeeklyPlanner({
   initialRecipes,
   initialPlan,
   initialMeals,
+  initialListPlan,
   initialWeekStart,
   currentWeekStart,
   lastCookedDates: initialLastCookedDates,
@@ -95,10 +99,8 @@ export default function WeeklyPlanner({
     return `/recipes/${recipeId}?from=${encodeURIComponent(from)}${servings ? `&servings=${servings}` : ""}`;
   }
 
-  // Servings each changed meal had when the grocery list was made, by meal ID.
-  // Putting a meal back to them makes the list right again.
-  const [listedServings, setListedServings] = useState<Record<string, number | null>>({});
-  const groceryListOutdated = meals.some((m) => m.id in listedServings && listedServings[m.id] !== m.servingsOverride);
+  const { listPlan } = useListPlan(weekStart, initialListPlan);
+  const listOutdated = listPlan !== null && !listPlan.completed && isListOutdated(listPlan.builtFrom, planSnapshot(meals));
 
   // Completion flow
   const [showCompletePrompt, setShowCompletePrompt] = useState(false);
@@ -161,7 +163,6 @@ export default function WeeklyPlanner({
   const fetchWeekData = useCallback(async (week: string) => {
     const token = ++fetchSeq.current;
     setLoading(true);
-    setListedServings({});
     try {
       const res = await fetch(`/api/meal-plans?week=${week}`);
       if (!res.ok) throw new Error("Failed to fetch");
@@ -255,16 +256,17 @@ export default function WeeklyPlanner({
           updatedAt: new Date().toISOString(),
         });
       }
+      // Someone may have planned it already: then this is that meal
       setMeals((prev) => [
-        ...prev,
+        ...prev.filter((m) => m.id !== data.id),
         {
           id: data.id,
           householdId: "",
           mealPlanId: data.planId,
           recipeId: recipe.id,
           dayOfWeek: 0,
-          mealType: recipe.mealType,
-          servingsOverride: null,
+          mealType: data.mealType,
+          servingsOverride: data.servingsOverride,
           recipe,
         },
       ]);
@@ -314,10 +316,8 @@ export default function WeeklyPlanner({
       running.wanted = wanted;
       return;
     }
-    const before = meal.servingsOverride;
-    const save = { saved: before, wanted };
+    const save = { saved: meal.servingsOverride, wanted };
     servingsSaves.current.set(meal.id, save);
-    const week = fetchSeq.current;
     try {
       while (save.saved !== save.wanted) {
         const sending = save.wanted;
@@ -329,9 +329,6 @@ export default function WeeklyPlanner({
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error);
         save.saved = sending;
-        if (data.groceryListOutdated && week === fetchSeq.current) {
-          setListedServings((prev) => (meal.id in prev ? prev : { ...prev, [meal.id]: before }));
-        }
       }
     } catch (err) {
       show(save.saved);
@@ -387,6 +384,17 @@ export default function WeeklyPlanner({
   }
 
   // ── Render ──
+
+  const groceryLink = (label: string) => (
+    <Link
+      href="/grocery"
+      // Opens on the week shown here, also after the pick has expired
+      onClick={() => weekStart !== initialWeekStart && rememberWeek(weekStart)}
+      className="inline-flex min-h-11 items-center font-medium text-primary hover:text-primary-dark"
+    >
+      {label} &rarr;
+    </Link>
+  );
 
   return (
     <div className="space-y-6">
@@ -468,16 +476,13 @@ export default function WeeklyPlanner({
 
       {!loading && (
         <>
-          {groceryListOutdated && (
+          {listOutdated ? (
             <div role="status" className="rounded-2xl border border-gold-light bg-gold-light/50 p-4 text-sm text-text">
-              <p>
-                Your grocery list was made before you changed the servings. Regenerate it to update the amounts.
-                That starts recipe items over, unticked and without your edits.
-              </p>
-              <Link href="/grocery" className="mt-1 inline-flex min-h-11 items-center font-medium text-primary hover:text-primary-dark">
-                Go to grocery list &rarr;
-              </Link>
+              <p>Your plan changed since the grocery list was made. Updating keeps your ticks, stores and own items.</p>
+              {groceryLink("Update grocery list")}
             </div>
+          ) : (
+            meals.length > 0 && <div className="flex justify-end text-sm">{groceryLink("Grocery list")}</div>
           )}
 
           {/* Planned Meals */}

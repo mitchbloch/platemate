@@ -25,28 +25,23 @@ describe("PATCH servings of a planned meal", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("saves the servings on that meal and reports a list that already has the recipe", async () => {
-    network.mockResolvedValueOnce(json({ recipe_id: "r1" })).mockResolvedValueOnce(json([{ id: "item" }]));
+  it("saves the servings on that meal", async () => {
+    network.mockResolvedValueOnce(json({ recipe_id: "r1" }));
     const res = await patch('{"servings":4}');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, groceryListOutdated: true });
+    expect(await res.json()).toEqual({ success: true });
 
     const save = request(0);
     expect(save.url.pathname).toBe("/rest/v1/meal_plan_recipes");
     expect(save.url.searchParams.get("id")).toBe("eq.meal1");
     expect(save.url.searchParams.get("meal_plan_id")).toBe("eq.plan1");
     expect(JSON.parse(save.init.body)).toEqual({ servings_override: 4 });
-
-    const check = request(1).url.searchParams;
-    expect(check.get("recipe_ids")).toBe('cs.["r1"]'); // JSON, not a Postgres array
-    expect(check.get("grocery_lists.meal_plan_id")).toBe("eq.plan1");
-    expect(check.get("grocery_lists.status")).toBe("neq.completed");
   });
 
-  it("goes back to the recipe's servings with null, and says when no list is affected", async () => {
-    network.mockResolvedValueOnce(json({ recipe_id: "r1" })).mockResolvedValueOnce(json([]));
+  it("goes back to the recipe's servings with null", async () => {
+    network.mockResolvedValueOnce(json({ recipe_id: "r1" }));
     const res = await patch('{"servings":null}');
-    expect(await res.json()).toEqual({ success: true, groceryListOutdated: false });
+    expect(await res.json()).toEqual({ success: true });
     expect(JSON.parse(request(0).init.body)).toEqual({ servings_override: null });
   });
 
@@ -60,13 +55,6 @@ describe("PATCH servings of a planned meal", () => {
     const none = { code: "PGRST116", message: "Cannot coerce the result to a single JSON object", details: "The result contains 0 rows", hint: null };
     network.mockResolvedValueOnce(json(none, 406));
     expect((await patch('{"servings":4}')).status).toBe(404);
-  });
-
-  it("still succeeds when only the grocery list check fails", async () => {
-    network.mockResolvedValueOnce(json({ recipe_id: "r1" })).mockResolvedValueOnce(json({ message: "boom" }, 400));
-    const res = await patch('{"servings":4}');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, groceryListOutdated: false });
   });
 
   it("doesn't leak database errors", async () => {

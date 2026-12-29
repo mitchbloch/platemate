@@ -6,12 +6,19 @@ import type { GroceryListItem } from "../types";
 function item(name: string, over: Partial<GroceryListItem> = {}): GroceryListItem {
   return {
     id: name, householdId: "h", groceryListId: "l", name, quantity: null, unit: null,
+    recipeQuantity: null, recipeUnit: null, plusSome: false, matchKey: null,
     category: "produce", store: "trader-joes", checked: false, dismissed: false,
     recipeIds: [], isManual: true, sortOrder: 0, ...over,
   };
 }
 
 describe("findStapleListItem", () => {
+  it("prefers the item someone added over a recipe's row of the same name", () => {
+    const items = [item("Spinach", { id: "recipe", isManual: false }), item("spinach", { id: "own" })];
+    expect(findStapleListItem(items, { name: "Spinach" })?.id).toBe("own");
+    expect(findStapleListItem(items.slice(0, 1), { name: "Spinach" })?.id).toBe("recipe");
+  });
+
   it("matches the staple's copy on the list regardless of case and qualifiers", () => {
     const items = [item("Bananas"), item("Greek yogurt")];
     expect(findStapleListItem(items, { name: "greek yogurt" })?.id).toBe("Greek yogurt");

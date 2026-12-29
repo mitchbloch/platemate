@@ -5,13 +5,12 @@ vi.mock("@/lib/mealPlans", () => ({
   getMealPlanWithRecipes: vi.fn(async () => ({ plan: null, meals: [] })),
   createMealPlan: vi.fn(async () => "p"),
   getMealPlanByWeek: vi.fn(async () => ({ id: "p" })),
-  addRecipeToMealPlan: vi.fn(async () => "m"),
+  addRecipeToMealPlan: vi.fn(async () => ({ id: "m" })),
 }));
 vi.mock("@/lib/groceryList", () => ({
   getOrCreateGroceryListByWeek: vi.fn(async () => ({ list: { id: "l" }, items: [] })),
-  generateGroceryItems: vi.fn(), mergeRecipeItemsIntoList: vi.fn(),
+  syncRecipesIntoList: vi.fn(),
 }));
-vi.mock("@/lib/pantryItems", () => ({ getPantryItems: vi.fn(async () => []) }));
 
 import * as grocery from "../grocery-lists/route";
 import * as plans from "../meal-plans/route";

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
-import { groceryListHasRecipe } from "@/lib/groceryList";
 import { removeRecipeFromMealPlan, setPlannedServings } from "@/lib/mealPlans";
 import { MAX_SERVINGS, isServings } from "@/lib/quantity";
 
 /** PATCH { servings } — Plan this meal for a number of servings, or null for
- *  the recipe's own. `groceryListOutdated` says the list needs regenerating. */
+ *  the recipe's own. */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; recipeId: string }> },
@@ -22,12 +21,7 @@ export async function PATCH(
       return NextResponse.json({ error: "That meal is no longer in the plan" }, { status: 404 });
     }
 
-    // The servings are saved: a failed check must not look like a failed save
-    const groceryListOutdated = await groceryListHasRecipe(id, recipeId).catch((error) => {
-      console.error("[PATCH /api/meal-plans/recipes] grocery list check", error);
-      return false;
-    });
-    return NextResponse.json({ success: true, groceryListOutdated });
+    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[PATCH /api/meal-plans/recipes]", error);
     return NextResponse.json({ error: "Couldn't change the servings" }, { status: 500 });

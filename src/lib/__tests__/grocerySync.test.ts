@@ -7,7 +7,7 @@ import {
 import type { GroceryListItem } from "../types";
 
 function item(id: string, over: Partial<GroceryListItem> = {}): GroceryListItem {
-  return { id, householdId: "h", groceryListId: "l1", name: id, quantity: null, unit: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 0, ...over };
+  return { id, householdId: "h", groceryListId: "l1", name: id, quantity: null, unit: null, recipeQuantity: null, recipeUnit: null, plusSome: false, matchKey: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 0, ...over };
 }
 function memoryStorage(): Storage {
   const map = new Map<string, string>();

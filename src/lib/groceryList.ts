@@ -1,12 +1,10 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
-import {
-  deduplicateIngredients,
-  normalizeForMatching,
-  normalizeUnit,
-  sumConvertibleQuantities,
-} from "./ingredientMerge";
+import { categoryToDb } from "./categoryMap";
+import { deduplicateIngredients, normalizeForMatching } from "./ingredientMerge";
+import { planRegenerate, restoreStapleAmounts, type ListChanges } from "./groceryRegenerate";
 import { rowToGroceryListItem } from "./groceryRows";
+import { planSnapshot, type ListPlan } from "./listPlan";
 import { getPinnedItems } from "./pinnedItems";
 import { getPantryItems } from "./pantryItems";
 import type {
@@ -14,9 +12,8 @@ import type {
   GroceryListItem,
   GroceryListStatus,
   GroceryListWithItems,
-  IngredientCategory,
   MealPlanRecipe,
-  MergedIngredient,
+  PlanSnapshot,
   Recipe,
   StoreName,
 } from "./types";
@@ -31,6 +28,7 @@ function rowToGroceryList(row: Record<string, unknown>): GroceryList {
     mealPlanId: (row.meal_plan_id as string) ?? null,
     status: (row.status as GroceryListStatus) ?? "edit",
     completedAt: (row.completed_at as string) ?? null,
+    builtFrom: (row.built_from as PlanSnapshot | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
@@ -137,244 +135,119 @@ export async function getOrCreateGroceryListByWeek(
   return { list, items };
 }
 
-/** Whether an open grocery list was already made from this plan's recipe, so
- *  its amounts no longer match after the plan changes. */
-export async function groceryListHasRecipe(mealPlanId: string, recipeId: string): Promise<boolean> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("grocery_list_items")
-    .select("id, grocery_lists!inner(meal_plan_id, status)")
-    .eq("grocery_lists.meal_plan_id", mealPlanId)
-    .neq("grocery_lists.status", "completed")
-    // A jsonb column: an array argument would be sent as a Postgres array
-    .contains("recipe_ids", JSON.stringify([recipeId]))
-    .limit(1);
-  if (error) throw error;
-  return data.length > 0;
+/** What the week's list was built from, next to what is planned now. */
+export async function getListPlan(weekStart: string): Promise<ListPlan> {
+  const [supabase, householdId] = await Promise.all([createClient(), getActiveHouseholdId()]);
+  const [list, meals] = await Promise.all([
+    supabase
+      .from("grocery_lists")
+      .select("id, status, built_from")
+      .eq("household_id", householdId)
+      .eq("week_start", weekStart)
+      .maybeSingle(),
+    supabase
+      .from("meal_plan_recipes")
+      // Joined to recipes too: a meal whose recipe you can't see isn't planned
+      .select("recipe_id, servings_override, meal_plans!inner(week_start), recipes!inner(id)")
+      .eq("household_id", householdId)
+      .eq("meal_plans.week_start", weekStart),
+  ]);
+  if (list.error) throw list.error;
+  if (meals.error) throw meals.error;
+
+  return {
+    builtFrom: list.data ? (list.data.built_from ?? (await recipesOnList(list.data.id))) : null,
+    planned: planSnapshot(meals.data.map((m) => ({ recipeId: m.recipe_id, servingsOverride: m.servings_override }))),
+    completed: list.data?.status === "completed",
+  };
+}
+
+/** For lists last built before migration 024: the recipes their items are for. */
+async function recipesOnList(listId: string): Promise<PlanSnapshot> {
+  const items = await fetchListItems(listId);
+  return planSnapshot(items.flatMap((i) => i.recipeIds).map((recipeId) => ({ recipeId, servingsOverride: null })));
 }
 
 // ── Generate ──
 
-export function generateGroceryItems(
+/** Bring the list up to date with the plan. Safe to repeat: with the same plan
+ *  it changes nothing. No meals means no recipe items. */
+export async function syncRecipesIntoList(
+  list: GroceryList,
+  mealPlanId: string | null,
   meals: Array<MealPlanRecipe & { recipe: Recipe }>,
-): MergedIngredient[] {
-  const mealInputs = meals.map((m) => ({
-    meal: {
-      id: m.id,
-      householdId: m.householdId,
-      mealPlanId: m.mealPlanId,
-      recipeId: m.recipeId,
-      dayOfWeek: m.dayOfWeek,
-      mealType: m.mealType,
-      servingsOverride: m.servingsOverride,
-    },
-    recipe: m.recipe,
-  }));
-  return deduplicateIngredients(mealInputs);
+): Promise<GroceryListWithItems & { pantryDismissedNames: string[] }> {
+  const supabase = await createClient();
+  const recipeItems = deduplicateIngredients(meals.map((meal) => ({ meal, recipe: meal.recipe })));
+  const [pantryItems, staples] = await Promise.all([
+    getPantryItems(),
+    list.builtFrom === null ? getPinnedItems() : [],
+  ]);
+  const pantryNames = pantryItems.map((p) => p.name);
+
+  let changes: ListChanges;
+  for (let attempt = 1; ; attempt++) {
+    let items = await fetchListItems(list.id);
+    try {
+      const restored = restoreStapleAmounts(items, staples);
+      if (restored.length > 0) {
+        await updateRows(restored);
+        items = await fetchListItems(list.id);
+      }
+      changes = planRegenerate(items, recipeItems, pantryNames);
+      await applyChanges(list, changes);
+      break;
+    } catch (error) {
+      // The other phone updated the list at the same moment: look again
+      if ((error as { code?: string }).code !== "23505" || attempt === 2) throw error;
+    }
+  }
+
+  // Last, so that a list only partly updated still counts as out of date
+  const { data, error } = await supabase
+    .from("grocery_lists")
+    .update({ built_from: planSnapshot(meals), ...(mealPlanId && { meal_plan_id: mealPlanId }) })
+    .eq("id", list.id)
+    .select()
+    .single();
+  if (error) throw error;
+
+  return {
+    list: rowToGroceryList(data),
+    items: await fetchListItems(list.id),
+    pantryDismissedNames: changes.inserts.filter((row) => row.dismissed).map((row) => row.name),
+  };
+}
+
+async function updateRows(updates: ListChanges["updates"]): Promise<void> {
+  const supabase = await createClient();
+  const results = await Promise.all(
+    updates.map(({ id, change }) => supabase.from("grocery_list_items").update(change).eq("id", id)),
+  );
+  for (const { error } of results) {
+    if (error) throw error;
+  }
+}
+
+/** Deletes come last: a failure partway must never empty the list. */
+async function applyChanges(list: GroceryList, { updates, inserts, deletes }: ListChanges): Promise<void> {
+  const supabase = await createClient();
+  await updateRows(updates);
+  if (inserts.length > 0) {
+    const { error } = await supabase.from("grocery_list_items").upsert(
+      inserts.map((row) => ({ ...row, grocery_list_id: list.id, household_id: list.householdId })),
+      // The other phone may have just added the same row
+      { onConflict: "grocery_list_id,match_key", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+  if (deletes.length > 0) {
+    const { error } = await supabase.from("grocery_list_items").delete().in("id", deletes);
+    if (error) throw error;
+  }
 }
 
 // ── Write Operations ──
-
-/**
- * Merge recipe-derived items into an existing grocery list, preserving manual items.
- *
- * 1. For each recipe item: name-match → merge into manual item, or insert new
- * 2. Delete the previous recipe-derived items LAST — a failure partway
- *    through must never leave the list emptied out (worst case now is
- *    leftover stale items, which regenerating cleans up)
- */
-export async function mergeRecipeItemsIntoList(
-  listId: string,
-  mealPlanId: string | null,
-  recipeItems: MergedIngredient[],
-  pantryNames: Set<string>,
-): Promise<GroceryListWithItems & { pantryDismissedNames: string[] }> {
-  const supabase = await createClient();
-  const householdId = await getActiveHouseholdId();
-
-  // Link meal plan if provided
-  if (mealPlanId) {
-    await supabase
-      .from("grocery_lists")
-      .update({ meal_plan_id: mealPlanId })
-      .eq("id", listId);
-  }
-
-  // Fetch existing items
-  const { data: existingData, error: fetchError } = await supabase
-    .from("grocery_list_items")
-    .select("*")
-    .eq("grocery_list_id", listId);
-  if (fetchError) throw fetchError;
-
-  const existingItems = (existingData ?? []).map(rowToGroceryListItem);
-  const manualItems = existingItems.filter((i) => i.isManual);
-  const staleDerivedIds = existingItems.filter((i) => !i.isManual).map((i) => i.id);
-
-  // Build lookup of manual items by fuzzy matching key
-  const manualByMatchingKey = new Map<string, GroceryListItem>();
-  for (const item of manualItems) {
-    manualByMatchingKey.set(normalizeForMatching(item.name), item);
-  }
-
-  // Compute the full change set before touching any rows
-  const toInsert: Array<Record<string, unknown>> = [];
-  const manualUpdates = new Map<string, Record<string, unknown>>();
-  const pantryDismissedNames: string[] = [];
-
-  for (const recipeItem of recipeItems) {
-    // recipeItem.name is already the qualifier-stripped matching key from dedup
-    const matchingKey = recipeItem.name;
-    const isPantry = pantryNames.has(matchingKey);
-    const matchingManual = manualByMatchingKey.get(matchingKey);
-
-    if (isPantry) {
-      pantryDismissedNames.push(recipeItem.displayName);
-    }
-
-    if (matchingManual && !manualUpdates.has(matchingManual.id)) {
-      // Merge: update the manual item with recipe info
-      const merged = mergeManualAndRecipeQuantity(
-        matchingManual.quantity,
-        matchingManual.unit,
-        recipeItem.quantity,
-        recipeItem.unit,
-      );
-      manualUpdates.set(matchingManual.id, {
-        recipe_ids: recipeItem.recipeIds,
-        quantity: merged.quantity,
-        unit: merged.unit,
-        dismissed: isPantry,
-      });
-    } else {
-      // Insert new recipe-derived item (sort_order assigned below)
-      toInsert.push({
-        grocery_list_id: listId,
-        household_id: householdId,
-        name: recipeItem.displayName,
-        quantity: recipeItem.quantity,
-        unit: recipeItem.unit,
-        category: categoryToDb(recipeItem.category),
-        store: recipeItem.store,
-        checked: false,
-        dismissed: isPantry,
-        recipe_ids: recipeItem.recipeIds,
-        is_manual: false,
-        sort_order: 0, // placeholder, assigned below
-      });
-    }
-  }
-
-  // Manual items that didn't match any recipe item get their recipe links cleared
-  for (const item of manualItems) {
-    if (!manualUpdates.has(item.id) && item.recipeIds.length > 0) {
-      manualUpdates.set(item.id, { recipe_ids: [] });
-    }
-  }
-
-  // Apply manual-item updates in parallel
-  const updateResults = await Promise.all(
-    Array.from(manualUpdates, ([id, row]) =>
-      supabase.from("grocery_list_items").update(row).eq("id", id),
-    ),
-  );
-  for (const { error } of updateResults) {
-    if (error) throw error;
-  }
-
-  if (toInsert.length > 0) {
-    // Compute max sort_order per group from remaining manual items
-    const groupMaxes = new Map<string, number>();
-    for (const item of manualItems) {
-      const key = `${item.store}|${item.category}`;
-      const current = groupMaxes.get(key) ?? 0;
-      if (item.sortOrder > current) groupMaxes.set(key, item.sortOrder);
-    }
-
-    // Assign sort_order to new recipe items
-    const groupCounters = new Map<string, number>();
-    for (const row of toInsert) {
-      const key = `${row.store}|${row.category}`;
-      const base = groupMaxes.get(key) ?? 0;
-      const count = (groupCounters.get(key) ?? 0) + 1;
-      groupCounters.set(key, count);
-      row.sort_order = base + count * 1000;
-    }
-
-    const { error: insertError } = await supabase
-      .from("grocery_list_items")
-      .insert(toInsert);
-    if (insertError) throw insertError;
-  }
-
-  // Delete previous recipe-derived items only after replacements are in place
-  if (staleDerivedIds.length > 0) {
-    const { error: deleteError } = await supabase
-      .from("grocery_list_items")
-      .delete()
-      .in("id", staleDerivedIds);
-    if (deleteError) throw deleteError;
-  }
-
-  // Re-fetch the full list
-  const { data: listData, error: listError } = await supabase
-    .from("grocery_lists")
-    .select("*")
-    .eq("id", listId)
-    .single();
-  if (listError) throw listError;
-
-  const list = rowToGroceryList(listData);
-  const items = await fetchListItems(list.id);
-  return { list, items, pantryDismissedNames };
-}
-
-/**
- * Merge manual and recipe quantities.
- * Same unit → sum. Convertible units (same volume/weight family) → convert
- * and sum. Otherwise → keep recipe (authoritative).
- * If the recipe has null quantity, keep the manual quantity (don't null it out).
- */
-export function mergeManualAndRecipeQuantity(
-  manualQty: number | null,
-  manualUnit: string | null,
-  recipeQty: number | null,
-  recipeUnit: string | null,
-): { quantity: number | null; unit: string | null } {
-  const normManualUnit = normalizeUnit(manualUnit);
-  const normRecipeUnit = normalizeUnit(recipeUnit);
-
-  if (normManualUnit === normRecipeUnit) {
-    if (manualQty !== null && recipeQty !== null) {
-      return {
-        quantity: Math.round((manualQty + recipeQty) * 100) / 100,
-        unit: normRecipeUnit,
-      };
-    }
-    // If recipe has no quantity, keep the manual quantity (don't null it out)
-    return {
-      quantity: manualQty ?? recipeQty,
-      unit: normManualUnit ?? normRecipeUnit,
-    };
-  }
-
-  // Different units: if recipe has no quantity, keep manual
-  if (recipeQty === null) {
-    return { quantity: manualQty, unit: normManualUnit };
-  }
-
-  // Convertible units ("1 cup" manual + "3 tbsp" recipe) → convert and sum
-  if (manualQty !== null && normManualUnit !== null && normRecipeUnit !== null) {
-    const summed = sumConvertibleQuantities(
-      { quantity: manualQty, unit: normManualUnit },
-      { quantity: recipeQty, unit: normRecipeUnit },
-    );
-    if (summed) return summed;
-  }
-
-  // Not convertible: recipe is authoritative
-  return { quantity: recipeQty, unit: normRecipeUnit };
-}
 
 export async function addGroceryListItem(
   groceryListId: string,
@@ -425,7 +298,7 @@ export async function addGroceryListItem(
   return rowToGroceryListItem(data);
 }
 
-/** False if the item is gone, e.g. replaced when the list was regenerated. */
+/** False if the item is gone, e.g. removed on the other phone. */
 export async function updateGroceryListItem(
   itemId: string,
   updates: Partial<{
@@ -517,35 +390,4 @@ export async function updateGroceryList(
     .eq("id", listId);
 
   if (error) throw error;
-}
-
-// ── Helpers ──
-
-/**
- * Map GroceryDisplayCategory back to an IngredientCategory for DB storage.
- * The DB column uses IngredientCategory values.
- */
-const VALID_INGREDIENT_CATEGORIES = new Set<string>([
-  "produce", "meat", "seafood", "dairy", "grain",
-  "canned", "spice", "oil-vinegar", "condiment", "frozen", "other",
-]);
-
-export function categoryToDb(category: string): IngredientCategory {
-  // Already a valid IngredientCategory — pass through
-  if (VALID_INGREDIENT_CATEGORIES.has(category)) {
-    return category as IngredientCategory;
-  }
-  // GroceryDisplayCategory → IngredientCategory (case-insensitive so the
-  // capitalized labels from GROCERY_CATEGORY_LABELS round-trip correctly;
-  // without lowercasing, "Protein"/"Produce"/etc. fall through and every
-  // manual add/edit gets stored as "other").
-  const map: Record<string, IngredientCategory> = {
-    protein: "meat",
-    produce: "produce",
-    dairy: "dairy",
-    pantry: "grain",
-    snacks: "other",
-    other: "other",
-  };
-  return map[category.toLowerCase()] ?? "other";
 }

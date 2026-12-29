@@ -11,10 +11,10 @@ vi.mock("@/hooks/useGroceryRealtime", () => ({
 import GroceryListView from "../GroceryListView";
 
 function shopList(id: string, weekStart: string): GroceryList {
-  return { id, householdId: "h", weekStart, mealPlanId: null, status: "shop", completedAt: null, createdAt: "", updatedAt: "" };
+  return { id, householdId: "h", weekStart, mealPlanId: null, status: "shop", completedAt: null, builtFrom: null, createdAt: "", updatedAt: "" };
 }
 function item(id: string, listId: string, name: string, checked: boolean): GroceryListItem {
-  return { id, householdId: "h", groceryListId: listId, name, quantity: null, unit: null, category: "produce", store: "trader-joes", checked, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000 };
+  return { id, householdId: "h", groceryListId: listId, name, quantity: null, unit: null, recipeQuantity: null, recipeUnit: null, plusSome: false, matchKey: null, category: "produce", store: "trader-joes", checked, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000 };
 }
 
 function renderShopMode() {
@@ -23,8 +23,7 @@ function renderShopMode() {
       initialList={shopList("list1", "2026-09-13")}
       initialItems={[item("i1", "list1", "Yogurt", false)]}
       initialWeekStart="2026-09-13" currentWeekStart="2026-09-13"
-      hasMeals={false}
-      hasRecipeItems={false}
+      initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
       initialPantryItems={[]}
       initialPinnedItems={[]}
       initialFrequentItems={[]}

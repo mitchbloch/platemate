@@ -12,14 +12,14 @@ import GroceryListView from "../GroceryListView";
 
 const WEEK = "2026-09-13";
 function list(status: GroceryList["status"]): GroceryList {
-  return { id: "list1", householdId: "h", weekStart: WEEK, mealPlanId: null, status, completedAt: null, createdAt: "", updatedAt: "" };
+  return { id: "list1", householdId: "h", weekStart: WEEK, mealPlanId: null, status, completedAt: null, builtFrom: null, createdAt: "", updatedAt: "" };
 }
 function item(id: string, name: string): GroceryListItem {
-  return { id, householdId: "h", groceryListId: "list1", name, quantity: null, unit: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000 };
+  return { id, householdId: "h", groceryListId: "list1", name, quantity: null, unit: null, recipeQuantity: null, recipeUnit: null, plusSome: false, matchKey: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipeIds: [], isManual: true, sortOrder: 1000 };
 }
 function renderView(status: GroceryList["status"], items: GroceryListItem[]) {
   return render(
-    <GroceryListView initialList={list(status)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} hasMeals={false} hasRecipeItems={false}
+    <GroceryListView initialList={list(status)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
       initialPantryItems={[]} initialPinnedItems={[]} initialFrequentItems={[]} />,
   );
 }

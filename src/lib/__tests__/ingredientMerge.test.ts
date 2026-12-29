@@ -7,6 +7,7 @@ import {
   deduplicateIngredients,
   stripQualifiers,
   normalizeForMatching,
+  isSameItem,
   pickDisplayName,
   unitFamily,
   sumConvertibleQuantities,
@@ -133,14 +134,11 @@ describe("stripQualifiers", () => {
     expect(stripQualifiers("extra virgin olive oil")).toBe("olive oil");
   });
 
-  it("strips fresh from herbs", () => {
-    expect(stripQualifiers("fresh basil")).toBe("basil");
-    expect(stripQualifiers("fresh ginger")).toBe("ginger");
-  });
-
-  it("strips dried from herbs", () => {
-    expect(stripQualifiers("dried oregano")).toBe("oregano");
-    expect(stripQualifiers("dried thyme")).toBe("thyme");
+  it.each([
+    "fresh ginger", "dried oregano", "dry mustard", "roasted red pepper", "toasted sesame oil",
+    "sweetened coconut", "unsweetened coconut", "ground ginger", "ground turmeric", "ground mustard",
+  ])("keeps %s, which is a product of its own", (name) => {
+    expect(stripQualifiers(name)).toBe(name);
   });
 
   it("strips unsalted from butter", () => {
@@ -149,11 +147,6 @@ describe("stripQualifiers", () => {
 
   it("strips organic", () => {
     expect(stripQualifiers("organic milk")).toBe("milk");
-  });
-
-  it("strips roasted/toasted", () => {
-    expect(stripQualifiers("roasted garlic")).toBe("garlic");
-    expect(stripQualifiers("toasted sesame oil")).toBe("sesame oil");
   });
 
   it("strips ground when followed by a spice", () => {
@@ -181,12 +174,12 @@ describe("stripQualifiers", () => {
   });
 
   it("handles multiple qualifiers", () => {
-    expect(stripQualifiers("fresh organic basil")).toBe("basil");
+    expect(stripQualifiers("raw organic honey")).toBe("honey");
   });
 
   it("does not produce empty string", () => {
     // edge case: name is all qualifiers — should return original
-    expect(stripQualifiers("fresh dried")).toBe("fresh dried");
+    expect(stripQualifiers("raw organic")).toBe("raw organic");
   });
 
   it("strips flaky from salt", () => {
@@ -205,10 +198,9 @@ describe("normalizeForMatching", () => {
     expect(normalizeForMatching("Extra-Virgin Olive Oil")).toBe("olive oil");
   });
 
-  it("full pipeline: Fresh Basil Leaves → basil leaf", () => {
+  it("full pipeline: Organic Basil Leaves → basil leaf", () => {
     // normalizeIngredientName strips plural "leaves" → "leaf" (ves→f)
-    // stripQualifiers strips "fresh"
-    expect(normalizeForMatching("Fresh Basil Leaves")).toBe("basil leaf");
+    expect(normalizeForMatching("Organic Basil Leaves")).toBe("basil leaf");
   });
 
   it("full pipeline: Ground Turkey stays as ground turkey", () => {
@@ -301,19 +293,19 @@ describe("mergeQuantities", () => {
       { quantity: 1, unit: "tbsp" },
       { quantity: 2, unit: "tbsp" },
     ]);
-    expect(result).toEqual({ quantity: 3, unit: "tbsp" });
+    expect(result).toEqual({ quantity: 3, unit: "tbsp", plusSome: false });
   });
 
-  it("returns null quantity when any item has null", () => {
+  it("keeps what is measured next to an unmeasured amount", () => {
     const result = mergeQuantities([
       { quantity: 1, unit: null },
       { quantity: null, unit: null },
     ]);
-    expect(result).toEqual({ quantity: null, unit: null });
+    expect(result).toEqual({ quantity: 1, unit: null, plusSome: true });
   });
 
   it("handles empty input", () => {
-    expect(mergeQuantities([])).toEqual({ quantity: null, unit: null });
+    expect(mergeQuantities([])).toEqual({ quantity: null, unit: null, plusSome: false });
   });
 
   it("rounds to avoid floating point issues", () => {
@@ -321,7 +313,7 @@ describe("mergeQuantities", () => {
       { quantity: 0.1, unit: "cup" },
       { quantity: 0.2, unit: "cup" },
     ]);
-    expect(result).toEqual({ quantity: 0.3, unit: "cup" });
+    expect(result).toEqual({ quantity: 0.3, unit: "cup", plusSome: false });
   });
 });
 
@@ -620,19 +612,60 @@ describe("deduplicateIngredients", () => {
     expect(result[0].displayName).toBe("Ground cumin");
   });
 
-  it("merges fresh basil with basil", () => {
-    const r1 = makeRecipe("r1", [
-      makeIngredient({ name: "fresh basil", quantity: 0.25, unit: "cup", category: "produce" }),
-    ]);
-    const r2 = makeRecipe("r2", [
-      makeIngredient({ name: "basil", quantity: 0.25, unit: "cup", category: "produce" }),
-    ]);
+  // ── Different products stay apart ──
 
-    const result = deduplicateIngredients([makeMeal(r1), makeMeal(r2)]);
+  it.each([
+    ["fresh ginger", "produce", "ground ginger", "spice"],
+    ["ginger", "produce", "ground ginger", "spice"],
+    ["dried cranberries", "grain", "fresh cranberries", "produce"],
+    ["jarred roasted red bell peppers", "canned", "red bell pepper", "produce"],
+    ["mustard", "condiment", "ground mustard", "spice"],
+  ] as const)("keeps %s and %s apart", (nameA, categoryA, nameB, categoryB) => {
+    const result = deduplicateIngredients([
+      makeMeal(makeRecipe("r1", [makeIngredient({ name: nameA, quantity: 1, unit: "tsp", category: categoryA })])),
+      makeMeal(makeRecipe("r2", [makeIngredient({ name: nameB, shoppingName: nameB, quantity: 1, unit: "tsp", category: categoryB })])),
+    ]);
+    expect(result).toHaveLength(2);
+    expect(new Set(result.map((r) => r.matchKey)).size).toBe(2);
+  });
 
+  // ── Unmeasured amounts, sizes, stable results ──
+
+  it("shows salt next to 1 tsp salt as one item, 1 tsp + some", () => {
+    const result = deduplicateIngredients([
+      makeMeal(makeRecipe("r1", [makeIngredient({ name: "salt", category: "spice" })])),
+      makeMeal(makeRecipe("r2", [makeIngredient({ name: "salt", quantity: 1, unit: "tsp", category: "spice" })])),
+    ]);
     expect(result).toHaveLength(1);
-    expect(result[0].quantity).toBe(0.5);
-    expect(result[0].displayName).toBe("Fresh basil");
+    expect(result[0]).toMatchObject({ quantity: 1, unit: "tsp", plusSome: true, matchKey: "salt|volume" });
+    expect(result[0].recipeIds.sort()).toEqual(["r1", "r2"]);
+  });
+
+  it("counts large and whole eggs as eggs", () => {
+    const result = deduplicateIngredients([
+      makeMeal(makeRecipe("r1", [makeIngredient({ name: "eggs", quantity: 3, unit: "large", category: "dairy" })])),
+      makeMeal(makeRecipe("r2", [makeIngredient({ name: "egg", quantity: 2, unit: "whole", category: "dairy" })])),
+      makeMeal(makeRecipe("r3", [makeIngredient({ name: "egg", quantity: 1, category: "dairy" })])),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ quantity: 6, unit: null });
+  });
+
+  it("gives the same result whatever order the meals come in", () => {
+    const garlic = (id: string, over: Partial<Ingredient>) => makeMeal(makeRecipe(id, [makeIngredient({ name: "garlic", ...over })]));
+    const meals = [
+      garlic("r1", { quantity: 2, unit: "clove", category: "spice" }),
+      garlic("r2", { quantity: 1, unit: "tsp", category: "produce" }),
+      garlic("r3", { quantity: 1, unit: "clove", category: "produce" }),
+      garlic("r4", { category: "produce" }),
+    ];
+    const expected = deduplicateIngredients(meals);
+    // Two of three clove-measured say produce; the unmeasured one joins them
+    expect(expected.map((i) => [i.matchKey, i.quantity, i.plusSome, i.category])).toEqual([
+      ["garlic|clove", 3, true, "Produce"], ["garlic|volume", 1, false, "Produce"],
+    ]);
+    expect(deduplicateIngredients([...meals].reverse())).toEqual(expected);
+    expect(deduplicateIngredients([meals[2], meals[0], meals[3], meals[1]])).toEqual(expected);
   });
 });
 
@@ -717,14 +750,14 @@ describe("mergeQuantities with mixed convertible units", () => {
       { quantity: 2, unit: "tbsp" },
       { quantity: 0.5, unit: "cup" },
       { quantity: 3, unit: "tsp" },
-    ])).toEqual({ quantity: 11, unit: "tbsp" });
+    ])).toEqual({ quantity: 11, unit: "tbsp", plusSome: false });
   });
 
-  it("null quantity anywhere still nulls the total", () => {
+  it("an unmeasured amount doesn't hide the measured one", () => {
     expect(mergeQuantities([
       { quantity: 2, unit: "tbsp" },
       { quantity: null, unit: "cup" },
-    ])).toEqual({ quantity: null, unit: "tbsp" });
+    ])).toEqual({ quantity: 2, unit: "tbsp", plusSome: true });
   });
 });
 
@@ -787,5 +820,18 @@ describe("matching synonyms", () => {
   it("treats scallions as green onions", () => {
     expect(normalizeForMatching("scallions")).toBe("green onion");
     expect(normalizeForMatching("green onions")).toBe("green onion");
+  });
+});
+
+describe("isSameItem", () => {
+  it.each([
+    ["Whole milk", "whole milk", true], // the pantry has exactly this
+    ["Whole milk", "milk", true],
+    ["Milk", "whole milk", false], // the recipe depends on whole milk
+    ["Salt", "salt", true],
+    ["Kosher salt", "salt", true],
+    ["Ginger", "ground ginger", false],
+  ])("%s covers %s: %s", (typed, name, expected) => {
+    expect(isSameItem(typed, name)).toBe(expected);
   });
 });

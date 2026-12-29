@@ -353,7 +353,7 @@ Merged 2026-12-29 (PR #53). No migration: the column existed, nothing set it.
 - [x] Plan: servings buttons, Double and Reset on each planned meal; grocery amounts and weekly nutrition follow
 - [x] Plan: reminder when the change affects a grocery list that was already made
 - [x] Recipe page: scaled ingredient amounts, opening at the planned servings from the plan
-- [ ] Batch 4: regenerate keeps ticks and edits, so the reminder no longer has to warn about them
+- [x] Batch 4: regenerate keeps ticks and edits, so the reminder no longer has to warn about them
 
 ### Batch S4: Return links
 Merged 2026-12-29 (PR #54). No migration.
@@ -361,7 +361,7 @@ Merged 2026-12-29 (PR #54). No migration.
 - [x] The email confirmation link uses it instead of its own check
 
 ### Batch S5: Input checks
-Branch `fix/input-checks`. No migration.
+Merged 2026-12-29 (PR #55). No migration.
 - [x] New and edited recipes: size limits, web addresses only for links, unknown fields dropped. A recipe already over a limit can still be edited
 - [x] Recipes read from the database or a shared link are cleaned before use
 - [x] Only the household's own recipes can be planned
@@ -369,9 +369,17 @@ Branch `fix/input-checks`. No migration.
 - [x] Unexpected errors are logged, not shown
 - [ ] Not done: size limits in the database itself, for rows written around the API
 
+### Batch 4: Update the grocery list in place
+Branch `feature/grocery-sync`. Migration 024, applied before merging.
+- [x] Docs, migration and its test
+- [x] Updating keeps ticks, stores, names and skipped items; staples keep their own amount
+- [x] "Update list" on both pages when recipes or servings changed; an empty plan can be applied
+- [x] A recipe can be planned once per week
+- [x] Fresh, dried and ground kept apart; "+ some"; fractions
+- [x] Fresh backup before the migration
+- [ ] USER: apply migration 024, then check one real week on two phones
+
 ### Later batches
-- [ ] Batch 3: nutrition correctness
-- [ ] Batch 4: regenerate the grocery list without losing changes
 - [ ] Batches 5 to 10: shopping mode, week handling, imports, performance, nutrition depth, cook mode
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)

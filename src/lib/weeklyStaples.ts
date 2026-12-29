@@ -6,13 +6,15 @@ import type { GroceryDisplayCategory, GroceryListItem, PinnedGroceryItem, StoreN
 // ── Matching a staple to its copy on a week's list ──
 
 /** The list item a weekly staple materialized as, if any. Fuzzy on name so
- *  "Greek yogurt" still matches "greek yogurt" after an edit or a merge. */
+ *  "Greek yogurt" still matches "greek yogurt" after an edit. A recipe's row
+ *  with the same name only counts when there is no other. */
 export function findStapleListItem(
   items: GroceryListItem[],
   staple: Pick<PinnedGroceryItem, "name">,
 ): GroceryListItem | undefined {
   const key = normalizeForMatching(staple.name);
-  return items.find((item) => normalizeForMatching(item.name) === key);
+  const matches = items.filter((item) => normalizeForMatching(item.name) === key);
+  return matches.find((item) => item.isManual) ?? matches[0];
 }
 
 /** Staples keyed by matching key — built once per render, looked up per row. */
