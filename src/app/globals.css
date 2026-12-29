@@ -59,6 +59,11 @@ body {
     padding-bottom: 2rem;
   }
 
+  /* The bar sits right on the tab bar */
+  .app-shell > main:has(.shop-bar) {
+    padding-bottom: 0;
+  }
+
   /* The shell accounts for the tab bar itself */
   .page-root:has(.app-shell) {
     padding-bottom: 0;

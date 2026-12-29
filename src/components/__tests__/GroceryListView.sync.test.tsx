@@ -43,13 +43,13 @@ describe("Grocery list on a bad connection", () => {
     status = "offline";
     renderView("shop", [item("s1", "Yogurt"), item("s2", "Milk")]);
     await user.click(screen.getByText("Yogurt"));
-    expect(screen.getByText("1/2 items checked")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(await screen.findByText("1 change waiting to sync", {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByText("1/2 items checked")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
 
     status = 200;
     await waitFor(() => expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument(), { timeout: 5000 });
-    expect(screen.getByText("1/2 items checked")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(patches.at(-1)).toEqual({ itemId: "s1", checked: true });
   }, 10_000);
 
@@ -59,7 +59,7 @@ describe("Grocery list on a bad connection", () => {
     renderView("shop", [item("r1", "Yogurt"), item("r2", "Milk")]);
     await user.click(screen.getByText("Yogurt"));
     expect(await screen.findByText("Couldn't save that change")).toBeInTheDocument();
-    expect(screen.getByText("0/2 items checked")).toBeInTheDocument();
+    expect(screen.getByText("0 of 2")).toBeInTheDocument();
   });
 
   it("keeps the current list when another week can't be loaded", async () => {

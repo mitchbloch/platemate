@@ -50,6 +50,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/import/` — Source extraction (Phase 9): `platforms.ts` (client-safe source detection, tracking strip, URL/credit helpers), `failure.ts` (`ImportFailure`, `importErrorResult` for both routes, `[import]` log line — no imports, because the parser is reachable from client bundles), `fetchPage.ts` (SSRF-checked fetch per redirect hop, deadline, block detection; Node-only), `text.ts`, `jsonLd.ts` (Recipe + Pinterest SocialMediaPosting), `tiktok.ts`, `youtube.ts`, `index.ts` (`extractImportSource`, time budgets)
 - `src/lib/import/duplicates.ts` — Flags a link the household already has (409 `duplicate`, `allowDuplicate` to go ahead); same-name matching is `sameRecipeName` in `recipeSearch.ts`
 - `src/lib/imageInput.ts` — Server-side base64 image validation + limits shared by generation photos and import screenshots
+- `src/components/ShopBar.tsx`, `src/hooks/useWakeLock.ts`, `src/hooks/useSettledChecks.ts` — Shop mode: bottom bar with quick add, screen kept on, when ticked items move to "Checked"
 - `src/hooks/usePhotoAttachments.ts` + `src/components/AttachedPhotos.tsx` — Shared photo/screenshot picking (downscale, cap) and thumbnail strip
 - `scripts/eval-import.ts` — `npm run eval:import`: live drift check per import source
 - `src/lib/nutrition.ts` — Nutrient levels, weekly per-person model, servings scaling
