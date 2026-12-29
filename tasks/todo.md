@@ -349,11 +349,16 @@ Branch `feature/nutrition-accuracy`.
 - [ ] USER: check one week and one Re-estimate on the live site
 
 ### Servings per planned meal
-Branch `feature/planned-servings`. Owner request 2026-12-29. No migration: the column existed, nothing set it.
+Merged 2026-12-29 (PR #53). No migration: the column existed, nothing set it.
 - [x] Plan: servings buttons, Double and Reset on each planned meal; grocery amounts and weekly nutrition follow
 - [x] Plan: reminder when the change affects a grocery list that was already made
 - [x] Recipe page: scaled ingredient amounts, opening at the planned servings from the plan
 - [ ] Batch 4: regenerate keeps ticks and edits, so the reminder no longer has to warn about them
+
+### Batch S4: Return links
+Branch `fix/return-links`. No migration.
+- [x] `safeInternalPath` judges and returns the parsed address, not the raw text
+- [x] The email confirmation link uses it instead of its own check
 
 ### Later batches
 - [ ] Batch 3: nutrition correctness

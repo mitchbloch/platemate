@@ -68,7 +68,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/recipeGenerations.ts` — Generation chats DAL (household-scoped; saved chats link to their recipe)
 - `src/components/RecipeGenerator.tsx` — Chat UI: drafts strip, options/draft/library-match turns, photo attach with client-side downscale
 - `scripts/eval-generate.ts` — `npm run eval:generate`: 3-turn live eval of the generation prompt (real API, a few cents)
-- `src/lib/navigation.ts` — Same-origin `next`/`from` path validation for deep links
+- `src/lib/navigation.ts` — `safeInternalPath` for `next`/`from` links: parsed the way a browser would against a dummy origin. Every redirect target read from a URL goes through it
 - `src/lib/supabase/` — Client (browser), server, middleware, auth helpers
 - `src/components/RecipeDetail.tsx` — Recipe view/edit/delete (client component)
 - `src/components/RecipeForm.tsx` — Recipe import flow (URL or text → parse → review → save)
