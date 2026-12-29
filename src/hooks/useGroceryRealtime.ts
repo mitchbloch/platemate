@@ -6,12 +6,11 @@ import { createClient } from "@/lib/supabase/client";
 import {
   hasSession, joinGroceryLive, readGroceryItems, sendLiveChange, subscribeToGroceryList,
 } from "@/lib/supabase/realtime";
-import { upsertItem, withChange, type FieldChange, type SyncQueue } from "@/lib/grocerySync";
+import { retryDelay, upsertItem, withChange, type FieldChange, type SyncQueue } from "@/lib/grocerySync";
 import type { GroceryListItem } from "@/lib/types";
 
 /** While shopping, the longest a silently dead connection can go unnoticed. */
 export const POLL_MS = 10_000;
-export const RECONNECT_DELAYS_MS = [1000, 3000, 10_000, 30_000];
 const REREAD_MS = 500;
 const READ_RETRY_MS = 5000;
 /** realtime-js spends 100ms "disconnecting" once its last channel is removed,
@@ -36,7 +35,7 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
   setItems: Dispatch<SetStateAction<GroceryListItem[]>>;
 }) {
   const liveRef = useRef<RealtimeChannel | null>(null);
-  const catchUpRef = useRef<() => void>(() => {});
+  const catchUpRef = useRef<(delayMs?: number) => void>(() => {});
   /** Changes the queue doesn't cover (add, edit, remove, reorder), ours or
    *  the partner's. A read that overlapped one is out of date. */
   const editsRef = useRef({ inFlight: 0, lastAt: 0 });
@@ -46,15 +45,15 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
     if (liveRef.current) sendLiveChange(liveRef.current, change);
   }, []);
 
-  /** Run a save that isn't a check-off, so re-reads don't undo it. */
-  const trackEdit = useCallback(async <T,>(save: () => Promise<T>): Promise<T> => {
+  /** Run a save that isn't a check-off, so re-reads don't undo it. If it
+   *  failed it may still have landed (a lost response), so read the list. */
+  const trackEdit = useCallback(async <T extends { ok: boolean }>(save: () => Promise<T>): Promise<T> => {
     editsRef.current.inFlight++;
-    try {
-      return await save();
-    } finally {
-      editsRef.current.inFlight--;
-      editsRef.current.lastAt = Date.now();
-    }
+    const result = await save();
+    editsRef.current.inFlight--;
+    editsRef.current.lastAt = Date.now();
+    if (!result.ok) catchUpRef.current(REREAD_MS);
+    return result;
   }, []);
 
   useEffect(() => {
@@ -95,7 +94,16 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
       if (!outdated) setItems(queue.mergeSnapshot(rows, requestedAt));
       if (outdated || readAgain) readLater(REREAD_MS);
     }
-    catchUpRef.current = () => void catchUp();
+    catchUpRef.current = (delayMs = 0) => (delayMs > 0 ? readLater(delayMs) : void catchUp());
+    const unsubscribe = queue.subscribe(({ type }) => {
+      // Not at once: a read must start after the change it settles
+      if (type !== "pending") readLater(REREAD_MS);
+    });
+
+    /** The feed told us something a read already under way may not include. */
+    function noteEdit() {
+      editsRef.current.lastAt = Date.now();
+    }
 
     // ── Connection ──
     let channels: RealtimeChannel[] = [];
@@ -116,9 +124,7 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
 
     function reconnectLater() {
       clearTimeout(reconnectTimer);
-      const delay = RECONNECT_DELAYS_MS[Math.min(attempts, RECONNECT_DELAYS_MS.length - 1)];
-      attempts++;
-      reconnectTimer = setTimeout(connect, delay);
+      reconnectTimer = setTimeout(connect, retryDelay(attempts++));
     }
 
     /** Always a fresh socket: after iOS suspends the app the old one can look
@@ -144,17 +150,17 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
 
       const feed = subscribeToGroceryList(supabase, id, {
         onUpdate: (item) => {
-          editsRef.current.lastAt = Date.now();
-          const merged = queue.mergeItem(item);
+          noteEdit();
+          const merged = queue.acceptRow(item);
           setItems((prev) => prev.map((i) => (i.id === merged.id ? merged : i)));
         },
         onInsert: (item) => {
-          editsRef.current.lastAt = Date.now();
-          const merged = queue.mergeItem(item);
+          noteEdit();
+          const merged = queue.acceptRow(item);
           setItems((prev) => upsertItem(prev, merged));
         },
         onDelete: (old) => {
-          editsRef.current.lastAt = Date.now();
+          noteEdit();
           setItems((prev) => prev.filter((i) => i.id !== old.id));
         },
         onStatus: (status) => {
@@ -189,6 +195,7 @@ export function useGroceryRealtime({ listId, queue, poll, setItems }: {
 
     return () => {
       cancelled = true;
+      unsubscribe();
       clearTimeout(readTimer);
       clearTimeout(reconnectTimer);
       document.removeEventListener("visibilitychange", resume);

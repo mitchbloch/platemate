@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    await updateGroceryListItem(body.itemId, {
+    const found = await updateGroceryListItem(body.itemId, {
       name: body.name,
       quantity: body.quantity,
       unit: body.unit,
@@ -57,6 +57,9 @@ export async function PATCH(request: NextRequest) {
       dismissed: body.dismissed,
       sortOrder: body.sortOrder,
     });
+    if (!found) {
+      return NextResponse.json({ error: "That item is no longer on the list" }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

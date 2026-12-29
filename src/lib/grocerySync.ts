@@ -29,12 +29,29 @@ export interface PendingOp extends FieldChange {
 /** "retry": might work later. "rejected": the server will never accept it. */
 export type SendResult = "saved" | "retry" | "rejected";
 
-export const RETRY_DELAYS_MS = [1000, 3000, 10_000, 30_000];
+export type QueueEvent =
+  /** The set of unsaved changes is different. */
+  | { type: "pending" }
+  /** The server refused this change for good; the screen must undo it. */
+  | { type: "rejected"; op: PendingOp }
+  /** We heard conflicting values for a field: read the list again to settle it. */
+  | { type: "conflict" };
+
+const RETRY_DELAYS_MS = [1000, 3000, 10_000, 30_000];
+/** Backoff shared by saves and reconnects. */
+export function retryDelay(failures: number): number {
+  return RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
+}
+
 /** A stored change older than this is stale intent, not an unsaved tick. */
 export const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** A partner's broadcast arrives before their save commits; snapshots
- *  requested in between still hold the old value. */
-export const BROADCAST_GRACE_MS = 3000;
+ *  requested in between still hold the old value. As long as a save can take
+ *  (apiFetch's timeout). */
+export const BROADCAST_GRACE_MS = 8000;
+/** A row that contradicts something learned this recently is probably a late
+ *  echo of an earlier change. */
+const ECHO_WINDOW_MS = 2000;
 const STORAGE_KEY = "platemate-pending-grocery";
 
 /** Which HTTP failures are worth retrying (0 = no response). */
@@ -86,14 +103,12 @@ export interface SyncQueue {
   flush(): void;
   /** A partner's broadcast. False if our own unsaved change wins. */
   acceptRemote(change: FieldChange): boolean;
-  /** A row from the change feed, with our unsaved changes on top. */
-  mergeItem(item: GroceryListItem): GroceryListItem;
+  /** Learn from a change-feed row. Returns it with our unsaved changes on top. */
+  acceptRow(item: GroceryListItem): GroceryListItem;
   /** A full list, with anything we know to be newer than it on top. */
   mergeSnapshot(items: GroceryListItem[], requestedAt: number): GroceryListItem[];
   pendingCount(): number;
-  /** Called when the pending set changes. `rejected` is a change the server
-   *  refused for good, which the screen must undo. */
-  subscribe(listener: (rejected?: PendingOp) => void): () => void;
+  subscribe(listener: (event: QueueEvent) => void): () => void;
 }
 
 /** Add a row, or replace it if the change feed delivered it first. */
@@ -111,25 +126,29 @@ export function createSyncQueue({ send, storage }: {
   const inFlight = new Set<string>();
   /** Last value we learned per item and field, and when it became true. */
   const known = new Map<string, { value: boolean; at: number }>();
-  const listeners = new Set<(rejected?: PendingOp) => void>();
+  /** Pending fields for which the other phone reported a different value. */
+  const contested = new Set<string>();
+  const listeners = new Set<(event: QueueEvent) => void>();
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const keyOf = (c: { itemId: string; field: SyncField }) => `${c.itemId}:${c.field}`;
 
-  function pendingChanged(rejected?: PendingOp) {
+  function emit(event: QueueEvent) {
+    listeners.forEach((l) => l(event));
+  }
+
+  function pendingChanged() {
     savePending(storage(), [...pending.values()]);
-    listeners.forEach((l) => l(rejected));
+    emit({ type: "pending" });
   }
 
   function scheduleRetry() {
     if (retryTimer) return;
-    const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
-    failures++;
     retryTimer = setTimeout(() => {
       retryTimer = null;
       sendAll();
-    }, delay);
+    }, retryDelay(failures++));
   }
 
   async function sendOp(key: string, op: PendingOp) {
@@ -154,7 +173,10 @@ export function createSyncQueue({ send, storage }: {
     } else {
       known.delete(key);
     }
-    pendingChanged(result === "rejected" ? op : undefined);
+    pendingChanged();
+    if (result === "rejected") emit({ type: "rejected", op });
+    // Which of the two saves landed last? Only the database knows.
+    if (contested.delete(key)) emit({ type: "conflict" });
   }
 
   function sendAll() {
@@ -186,18 +208,36 @@ export function createSyncQueue({ send, storage }: {
     },
     acceptRemote(change) {
       const key = keyOf(change);
-      if (pending.has(key)) return false;
+      const op = pending.get(key);
+      if (op) {
+        if (op.value !== change.value) contested.add(key);
+        return false;
+      }
       known.set(key, { value: change.value, at: Date.now() + BROADCAST_GRACE_MS });
       return true;
     },
-    mergeItem(item) {
+    acceptRow(item) {
       const merged = { ...item };
+      let conflict = false;
       for (const field of SYNC_FIELDS) {
         const key = keyOf({ itemId: item.id, field });
         const op = pending.get(key);
-        if (op) merged[field] = op.value;
-        else known.set(key, { value: item[field], at: Date.now() });
+        if (op) {
+          if (op.value !== item[field]) contested.add(key);
+          merged[field] = op.value;
+          continue;
+        }
+        const recent = known.get(key);
+        const now = Date.now();
+        if (recent && recent.value !== item[field] && recent.at > now - ECHO_WINDOW_MS) {
+          merged[field] = recent.value;
+          known.set(key, { value: recent.value, at: now });
+          conflict = true;
+        } else {
+          known.set(key, { value: item[field], at: now });
+        }
       }
+      if (conflict) emit({ type: "conflict" });
       return merged;
     },
     mergeSnapshot(items, requestedAt) {

@@ -11,7 +11,7 @@ const WAITING_NOTICE_MS = 1500;
 // on another tab of the app.
 let shared: SyncQueue | null = null;
 
-function getQueue(): SyncQueue {
+export function getGroceryQueue(): SyncQueue {
   shared ??= createSyncQueue({
     send: async ({ listId, itemId, field, value }) => {
       const { status } = await apiFetch(`/api/grocery-lists/${listId}/items`, {
@@ -36,7 +36,7 @@ const noPending = () => 0;
 
 /** The check-off queue, plus how many changes have been waiting a while. */
 export function useGroceryQueue(): { queue: SyncQueue; waitingCount: number } {
-  const queue = getQueue();
+  const queue = getGroceryQueue();
   const pendingCount = useSyncExternalStore(queue.subscribe, queue.pendingCount, noPending);
   const [slow, setSlow] = useState(false);
   const hasPending = pendingCount > 0;

@@ -52,6 +52,8 @@ interface GroceryListViewProps {
   initialFrequentItems: FrequentItem[];
 }
 
+/** Unlike check-offs these aren't retried, so give a slow connection longer. */
+const EDIT_TIMEOUT_MS = 20_000;
 /** Generating reads every planned recipe, so it can outlast the usual limit. */
 const GENERATE_TIMEOUT_MS = 60_000;
 
@@ -134,11 +136,12 @@ export default function GroceryListView({
   });
 
   useEffect(() => {
-    const unsubscribe = queue.subscribe((rejected) => {
-      if (rejected) {
-        setItems((prev) => withChange(prev, { ...rejected, value: !rejected.value }));
+    const unsubscribe = queue.subscribe((event) => {
+      if (event.type === "rejected") {
+        const { op } = event;
+        setItems((prev) => withChange(prev, { ...op, value: !op.value }));
         showToast("Couldn't save that change");
-      } else {
+      } else if (event.type === "pending") {
         // Includes changes restored from last time, which the server's list
         // doesn't have yet
         setItems((prev) => queue.mergeSnapshot(prev, Date.now()));
@@ -232,12 +235,12 @@ export default function GroceryListView({
 
     if (!grocery.data) {
       setWeekStart(loadedWeekRef.current);
-      rememberWeek(loadedWeekRef.current);
       showToast("Couldn't load that week. Check your connection.");
       return;
     }
     const { list: newList, items: newItems } = grocery.data;
     loadedWeekRef.current = week;
+    rememberWeek(week);
     setList(newList);
     setItems(queue.mergeSnapshot(newItems, requestedAt));
     setHasRecipeItems(newItems.some((i) => i.recipeIds.length > 0));
@@ -252,7 +255,6 @@ export default function GroceryListView({
   // over to a week the user hasn't checked anything off in.
   function changeWeek(newWeek: string) {
     setWeekStart(newWeek);
-    rememberWeek(newWeek);
     hasInteractedRef.current = false;
     setShowCompletionModal(false);
   }
@@ -375,7 +377,7 @@ export default function GroceryListView({
   /** Any other change to the list's items: saved once, not queued. */
   async function saveItems<T>(method: string, body: unknown, path = ""): Promise<T> {
     const { ok, data, error } = await trackEdit(() =>
-      apiFetch<T>(`/api/grocery-lists/${list?.id}/items${path}`, { method, body }),
+      apiFetch<T>(`/api/grocery-lists/${list?.id}/items${path}`, { method, body, timeoutMs: EDIT_TIMEOUT_MS }),
     );
     if (!ok) throw new Error(error ?? "Failed to save");
     return data as T;
@@ -603,6 +605,7 @@ export default function GroceryListView({
         restored.splice(index, 0, item);
         return restored;
       });
+      showToast(`Couldn't remove "${item.name}"`);
     }
   }
 
@@ -620,6 +623,7 @@ export default function GroceryListView({
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, store: oldStore } : i)),
       );
+      showToast("Couldn't change the store");
     }
   }
 

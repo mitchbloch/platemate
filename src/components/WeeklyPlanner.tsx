@@ -134,6 +134,7 @@ export default function WeeklyPlanner({
       if (token !== fetchSeq.current) return; // stale — a newer navigation won
       setPlan(data.plan);
       setMeals(data.meals);
+      rememberWeek(week);
     } catch {
       if (token !== fetchSeq.current) return;
       setPlan(null);
@@ -173,7 +174,6 @@ export default function WeeklyPlanner({
   async function navigateWeek(direction: number) {
     const newWeek = shiftWeek(weekStart, direction);
     setWeekStart(newWeek);
-    rememberWeek(newWeek);
     setShowPicker(false);
     setShowCompletePrompt(false);
     await fetchWeekData(newWeek);
@@ -186,7 +186,6 @@ export default function WeeklyPlanner({
 
   async function goToCurrentWeek() {
     setWeekStart(currentWeekStart);
-    rememberWeek(currentWeekStart);
     setShowPicker(false);
     setShowCompletePrompt(false);
     await fetchWeekData(currentWeekStart);

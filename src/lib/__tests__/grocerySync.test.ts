@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  BROADCAST_GRACE_MS, PENDING_MAX_AGE_MS, RETRY_DELAYS_MS,
+  BROADCAST_GRACE_MS, PENDING_MAX_AGE_MS, retryDelay,
   createSyncQueue, isFieldChange, sendResultForStatus, upsertItem,
   type FieldChange, type PendingOp, type SendResult,
 } from "../grocerySync";
@@ -26,13 +26,17 @@ let results: SendResult[];
 let sent: PendingOp[];
 let rejected: PendingOp[];
 let storage: Storage;
+let conflicts: number;
 
 function makeQueue() {
   const queue = createSyncQueue({
     send: async (op) => { sent.push(op); return results.shift() ?? "saved"; },
     storage: () => storage,
   });
-  queue.subscribe((op) => { if (op) rejected.push(op); });
+  queue.subscribe((e) => {
+    if (e.type === "rejected") rejected.push(e.op);
+    if (e.type === "conflict") conflicts++;
+  });
   return queue;
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -41,7 +45,7 @@ describe("createSyncQueue", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-26T15:00:00Z"));
-    results = []; sent = []; rejected = []; storage = memoryStorage();
+    results = []; sent = []; rejected = []; storage = memoryStorage(); conflicts = 0;
   });
   afterEach(() => vi.useRealTimers());
 
@@ -51,9 +55,9 @@ describe("createSyncQueue", () => {
     q.change("l1", check("a"));
     await settle();
     expect(q.pendingCount()).toBe(1);
-    await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);
+    await vi.advanceTimersByTimeAsync(retryDelay(0));
     expect(sent).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[1]);
+    await vi.advanceTimersByTimeAsync(retryDelay(1));
     expect(sent).toHaveLength(3);
     expect(q.pendingCount()).toBe(0);
     expect(rejected).toEqual([]);
@@ -94,7 +98,7 @@ describe("createSyncQueue", () => {
     q.change("l1", check("a"));
     await settle();
     expect(q.mergeSnapshot([item("a")], Date.now())[0].checked).toBe(true);
-    expect(q.mergeItem(item("a")).checked).toBe(true);
+    expect(q.acceptRow(item("a")).checked).toBe(true);
   });
 
   it("ignores a snapshot requested before the save, trusts one requested after", async () => {
@@ -122,6 +126,32 @@ describe("createSyncQueue", () => {
     q.change("l1", check("a", true));
     await settle();
     expect(q.acceptRemote(check("a", false))).toBe(false);
+  });
+
+  it("asks for a re-read when the partner's change overtook our save", async () => {
+    let release: (r: SendResult) => void = () => {};
+    const q = createSyncQueue({ send: () => new Promise((r) => { release = r; }), storage: () => storage });
+    q.subscribe((e) => { if (e.type === "conflict") conflicts++; });
+    q.start();
+    q.change("l1", check("a", true));
+    q.acceptRow(item("a", { checked: false })); // their uncheck, after our save committed
+    expect(conflicts).toBe(0);
+    release("saved");
+    await settle();
+    expect(conflicts).toBe(1);
+    // ...and that later read is believed
+    expect(q.mergeSnapshot([item("a")], Date.now() + 500)[0].checked).toBe(false);
+  });
+
+  it("a late echo of an earlier save doesn't flip the item back", async () => {
+    const q = makeQueue(); q.start();
+    q.change("l1", check("a", true));
+    await settle();
+    q.change("l1", check("a", false));
+    await settle();
+    expect(q.acceptRow(item("a", { checked: true })).checked).toBe(false);
+    expect(conflicts).toBe(1);
+    expect(q.mergeSnapshot([item("a", { checked: true })], Date.now() + 500)[0].checked).toBe(true);
   });
 
   it("survives the app being closed", async () => {
@@ -161,7 +191,7 @@ describe("createSyncQueue", () => {
   it("tells subscribers when the pending count changes", async () => {
     const q = makeQueue(); q.start();
     const counts: number[] = [];
-    const off = q.subscribe(() => counts.push(q.pendingCount()));
+    const off = q.subscribe((e) => { if (e.type === "pending") counts.push(q.pendingCount()); });
     q.change("l1", check("a"));
     await settle();
     expect(counts).toEqual([1, 0]);

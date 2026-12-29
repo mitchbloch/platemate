@@ -13,6 +13,7 @@ function renderShell() {
       <main data-testid="main">
         <input aria-label="first" />
         <input aria-label="second" />
+        <button>plain</button>
       </main>
     </AppShell>,
   );
@@ -60,6 +61,14 @@ describe("useViewportRecovery", () => {
     renderShell();
     act(() => screen.getByLabelText("first").focus());
     act(() => screen.getByLabelText("second").focus());
+    vi.advanceTimersByTime(KEYBOARD_SETTLE_MS);
+    expect(displays).toEqual([]);
+  });
+
+  it("ignores focus leaving something that never opened the keyboard", () => {
+    renderShell();
+    act(() => screen.getByText("plain").focus());
+    act(() => screen.getByText("plain").blur());
     vi.advanceTimersByTime(KEYBOARD_SETTLE_MS);
     expect(displays).toEqual([]);
   });

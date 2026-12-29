@@ -314,20 +314,20 @@ Branch `chore/ci-safety-net`.
 - [ ] Batch 4: regenerate the grocery list without losing changes
 - [ ] Batches 5 to 10: shopping mode, week handling, imports, performance, nutrition depth, cook mode
 
-## Phase 10: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
-Spec: [phase10_in_store_and_ratings.md](phase10_in_store_and_ratings.md).
+## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
+Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).
 
-### 10A: In-store fixes and week default
+### 11A: In-store fixes and week default
 Branch `feature/grocery-in-store`.
 - [x] Docs: spec, PRD, CLAUDE.md
 - [x] App shell + viewport recovery on Grocery
 - [x] Extract `apiFetch`, `useGroceryRealtime`, `useGroceryQueue`; shared row converter
 - [x] Check-off queue; snapshot merge; catch-up reads; broadcast; migration 019
 - [x] Week default, remembered pick, week validation
-- [ ] Tests, lint, build, browser check, `/code-review`, PR
+- [x] Tests, lint, build, browser check, `/code-review`, PR
 - [ ] USER: apply migration 019; on-device checklist (spec)
 
-### 10B: Ratings
-Branch `feature/meal-ratings`, after 10A.
+### 11B: Ratings
+Branch `feature/meal-ratings`, after 11A.
 - [ ] Migration 020, DAL, API, recipe page, library and picker filter
 - [ ] USER: apply migration 020 before merge

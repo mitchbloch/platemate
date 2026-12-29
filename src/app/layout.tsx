@@ -3,6 +3,7 @@ import { DM_Sans, Fraunces } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import OnboardingWrapper from "@/components/OnboardingWrapper";
+import PendingGroceryChanges from "@/components/PendingGroceryChanges";
 import ResumeRefresh from "@/components/ResumeRefresh";
 import "./globals.css";
 
@@ -63,6 +64,7 @@ export default function RootLayout({
         <div className="page-root pb-20 sm:pb-0">{children}</div>
         <OnboardingWrapper />
         <ResumeRefresh />
+        <PendingGroceryChanges />
         <Analytics />
         <SpeedInsights />
       </body>

@@ -5,11 +5,11 @@ import { useEffect, type RefObject } from "react";
 /** Lets iOS finish its keyboard animation before we measure. */
 export const KEYBOARD_SETTLE_MS = 300;
 
-/** Phones only: from `sm` up the shell is ordinary document flow. */
+/** Phones only, like `.app-shell` in globals.css: from `sm` up it is ordinary
+ *  document flow. */
 const SHELL_ACTIVE_QUERY = "(max-width: 639px)";
 
-function isTextEntry(el: Element | null): boolean {
-  if (!el) return false;
+function isTextEntry(el: EventTarget | null): boolean {
   if (el instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit"].includes(el.type);
   return el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 }
@@ -23,6 +23,7 @@ function isTextEntry(el: Element | null): boolean {
 export function useViewportRecovery(shellRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let keyboardWasOpen = false;
 
     function recover() {
       timer = null;
@@ -30,6 +31,7 @@ export function useViewportRecovery(shellRef: RefObject<HTMLElement | null>) {
       if (!shell || !window.matchMedia(SHELL_ACTIVE_QUERY).matches) return;
       // Focus moved to another field: the keyboard is still up
       if (isTextEntry(document.activeElement)) return;
+      keyboardWasOpen = false;
 
       // The shell fills the screen, so the document itself never scrolls;
       // any offset is left over from iOS revealing a focused field.
@@ -43,17 +45,24 @@ export function useViewportRecovery(shellRef: RefObject<HTMLElement | null>) {
       if (scroller) scroller.scrollTop = scrollTop;
     }
 
+    function onFocusIn(e: FocusEvent) {
+      if (isTextEntry(e.target)) keyboardWasOpen = true;
+    }
+
     function schedule() {
+      if (!keyboardWasOpen) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(recover, KEYBOARD_SETTLE_MS);
     }
 
     // focusout covers a normal dismissal; the viewport resize covers a
     // focused field being removed from the page, which WebKit doesn't report.
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", schedule);
     window.visualViewport?.addEventListener("resize", schedule);
     return () => {
       if (timer) clearTimeout(timer);
+      document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", schedule);
       window.visualViewport?.removeEventListener("resize", schedule);
     };

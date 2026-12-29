@@ -24,17 +24,16 @@ vi.mock("../supabase/server", () => ({
   }),
 }));
 
-import { chooseWeek, getDefaultWeek } from "../defaultWeek";
+import { plannedWeek, getDefaultWeek } from "../defaultWeek";
 
-const base = { currentWeek: "2026-12-20", pickedWeek: null, currentCompleted: false, nextHasMeals: false };
+const base = { currentWeek: "2026-12-20", currentCompleted: false, nextHasMeals: false };
 
-describe("chooseWeek", () => {
+describe("plannedWeek", () => {
   it.each([
     ["this week by default", {}, "2026-12-20"],
     ["next week once it has a meal", { nextHasMeals: true }, "2026-12-27"],
     ["next week once this one is completed", { currentCompleted: true }, "2026-12-27"],
-    ["a hand-picked week over everything", { pickedWeek: "2026-12-20", nextHasMeals: true, currentCompleted: true }, "2026-12-20"],
-  ])("%s", (_name, over, expected) => expect(chooseWeek({ ...base, ...over })).toBe(expected));
+  ])("%s", (_name, over, expected) => expect(plannedWeek({ ...base, ...over })).toBe(expected));
 });
 
 describe("getDefaultWeek", () => {

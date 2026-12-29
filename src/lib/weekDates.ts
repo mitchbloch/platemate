@@ -4,6 +4,9 @@
  * (mealPlans.getWeekStart) and is passed down.
  */
 
+/** What the API answers when a week parameter isn't one. */
+export const WEEK_START_ERROR = "Week must be a Sunday (YYYY-MM-DD)";
+
 /** A real calendar date that is a Sunday. */
 export function isWeekStart(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

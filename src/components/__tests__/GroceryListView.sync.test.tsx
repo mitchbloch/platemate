@@ -88,7 +88,21 @@ describe("Grocery list on a bad connection", () => {
     expect(document.cookie).toContain("platemate-week=2026-09-20");
   });
 
-  it("does not claim a week is completed when the save failed", async () => {
+  it("stays on the week when completing it couldn't be saved", async () => {
+    const user = userEvent.setup();
+    status = 500;
+    renderView("shop", [{ ...item("d1", "Yogurt"), checked: true }, item("d2", "Milk")]);
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => {
+      const saving = init?.body ? JSON.parse(init.body as string) : {};
+      return new Response("{}", { status: saving.status === "completed" ? 500 : 200 });
+    }));
+    await user.click(screen.getByText("Milk"));
+    await user.click(await screen.findByRole("button", { name: /complete/i }));
+    expect(await screen.findByText("Failed to mark week as complete")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Week of Sep 13");
+  });
+
+  it("keeps a completed week completed when reopening couldn't be saved", async () => {
     const user = userEvent.setup();
     renderView("completed", [item("c1", "Yogurt")]);
     status = 500;

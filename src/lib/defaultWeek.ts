@@ -4,18 +4,16 @@ import { getActiveHouseholdId } from "./supabase/auth";
 import { getWeekStart } from "./mealPlans";
 import { readPickedWeek, shiftWeek } from "./weekDates";
 
-/** Which week Plan and Grocery open on. */
-export function chooseWeek({ currentWeek, pickedWeek, currentCompleted, nextHasMeals }: {
+/** Which week to open when none was picked by hand. */
+export function plannedWeek({ currentWeek, currentCompleted, nextHasMeals }: {
   currentWeek: string;
-  /** Chosen by hand on this device in the last 12 hours. */
-  pickedWeek: string | null;
   currentCompleted: boolean;
   nextHasMeals: boolean;
 }): string {
-  if (pickedWeek) return pickedWeek;
   return currentCompleted || nextHasMeals ? shiftWeek(currentWeek, 1) : currentWeek;
 }
 
+/** Which week Plan and Grocery open on. */
 export async function getDefaultWeek(): Promise<{ weekStart: string; currentWeek: string }> {
   const currentWeek = getWeekStart();
   const pickedWeek = readPickedWeek(await cookies());
@@ -38,9 +36,8 @@ export async function getDefaultWeek(): Promise<{ weekStart: string; currentWeek
       .limit(1),
   ]);
   // If a lookup fails its rule doesn't apply; the page still opens
-  const weekStart = chooseWeek({
+  const weekStart = plannedWeek({
     currentWeek,
-    pickedWeek,
     currentCompleted: (completed.data ?? []).length > 0,
     nextHasMeals: (planned.data ?? []).length > 0,
   });

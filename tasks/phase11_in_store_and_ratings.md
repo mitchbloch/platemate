@@ -1,10 +1,10 @@
-# Phase 10: In-Store Reliability, Planned-Week Default, Meal Ratings (2026-12-29)
+# Phase 11: In-Store Reliability, Planned-Week Default, Meal Ratings (2026-12-29)
 
 Trigger: user report after shopping as a couple. The bottom tab bar drifts up over the list in the installed iPhone app; check-offs reach the other phone late or never; Plan and Grocery open on the old week when shopping on Saturday; no way to rate meals.
 
-Two PRs: **10A** in-store fixes and week default, **10B** ratings.
+Two PRs: **11A** in-store fixes and week default, **11B** ratings.
 
-Relation to the 2026-11 product audit: 10A delivers audit steps 5.1, 5.2 (without a stored offline copy of the list), the toast part of 5.3, and 6.2. Batch 4 (regenerate as sync) and the rest of 5.3 and 6 stay with the audit plan.
+Relation to the 2026-11 product audit: 11A delivers audit steps 5.1, 5.2 (without a stored offline copy of the list), the toast part of 5.3, and 6.2. Batch 4 (regenerate as sync) and the rest of 5.3 and 6 stay with the audit plan.
 
 ## Decisions
 | # | Topic | Decision |
@@ -23,7 +23,7 @@ Relation to the 2026-11 product audit: 10A delivers audit steps 5.1, 5.2 (withou
 | A tick is lost on resume | The resume refetch replaced all items, including ones still being saved | Confirmed in code |
 | Grocery opens on the old week | `getSmartWeekStart` looked only at "this week's list is completed" | Confirmed in code |
 
-## 10A design
+## 11A design
 
 ### Bottom bar
 - Grocery on phones is an app shell (`.app-shell`): a full-height column whose middle scrolls, with the tab bar as a normal row below it. The bar cannot overlap the list whatever the viewport does.
@@ -31,18 +31,18 @@ Relation to the 2026-11 product audit: 10A delivers audit steps 5.1, 5.2 (withou
 - Grocery only. Other pages depend on the browser restoring document scroll on back-navigation.
 
 ### Sync
-- **Queue** (`src/lib/grocerySync.ts`): each check or dismissal is a pending op, sent with retry (1s, 3s, 10s, then every 30s, and on reconnect), one in flight per item and field, last value wins. Stored in `localStorage` for up to 24 hours. A 4xx other than 401/408/425/429 is a rejection: the change is undone with a message.
+- **Queue** (`src/lib/grocerySync.ts`): each check or dismissal is a pending op, sent with retry (1s, 3s, 10s, then every 30s, and on reconnect), one in flight per item and field, last value wins. Stored in `localStorage` for up to 24 hours. A 4xx other than 401/408/425/429 is a rejection (including 404, when the item was replaced by a regenerate): the change is undone with a message. Sending starts on whichever page the app opens on.
 - **Merge rule**: pending ops always win over server data for their field. Otherwise the newest knowledge wins: a list snapshot is ignored for a field that changed after the snapshot was requested.
 - **Broadcast** (`grocery-live:<listId>`, private channel): the tap is sent phone to phone immediately. The database stays the source of truth; if the channel is unavailable the change feed still delivers.
 - **Catch-up reads** go straight from the browser to Supabase under RLS: on every (re)subscribe, on resume, on `online`, and every 10 seconds in visible Shop mode.
 - Migration 019: RLS on `realtime.messages` limits `grocery-live:<listId>` to members of the list's household.
-- Conflict rule: if both people change the same item, the last save wins.
+- Conflict rule: if both people change the same item, the last save wins. When the two phones report different values, the list is read again to settle it.
 - Not supported: opening the app with no connection at all.
 
 ### Week default
 Order: remembered pick (cookie, 12h) -> next week if this week's list is completed -> next week if it has a planned meal -> this week. The server owns "this week" (America/New_York) and passes it down. Week parameters must be a real Sunday (400 otherwise).
 
-## 10B design
+## 11B design
 - Migration 020 `recipe_ratings`: primary key (recipe_id, user_id), rating 1-5. Members read their household's; each person writes only their own.
 - `PUT` / `DELETE /api/recipes/[id]/rating`.
 - Recipe page: rate, tap the current rating to clear, partner's rating shown. Library and plan picker: average stars, rating filter; library also sorts by rating. State in the URL.

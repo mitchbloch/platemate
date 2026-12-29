@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { GroceryListItem } from "@/lib/types";
-import { createSyncQueue, withChange, type FieldChange, type SendResult } from "@/lib/grocerySync";
+import { createSyncQueue, retryDelay, withChange, type FieldChange, type SendResult } from "@/lib/grocerySync";
 
 /** A stand-in for Supabase shared by every client in a test: one table, a
  *  change feed and private broadcast channels, each with an on/off switch. */
@@ -82,7 +82,7 @@ class FakeClient {
 let nextClient: FakeClient;
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => nextClient }));
 
-import { POLL_MS, RECONNECT_DELAYS_MS, useGroceryRealtime } from "../useGroceryRealtime";
+import { POLL_MS, useGroceryRealtime } from "../useGroceryRealtime";
 
 function row(id: string, over: Record<string, unknown> = {}) {
   return { id, household_id: "h", grocery_list_id: "l1", name: id, quantity: null, unit: null, category: "produce", store: "trader-joes", checked: false, dismissed: false, recipe_ids: [], is_manual: true, sort_order: 0, ...over };
@@ -179,7 +179,7 @@ describe("useGroceryRealtime", () => {
     await tick();
     expect(theirs.checked("a")).toBe(false);
     theirs.client.online = true;
-    await tick(RECONNECT_DELAYS_MS[0] + 1000);
+    await tick(retryDelay(0) + 1000);
     expect(theirs.checked("a")).toBe(true);
   });
 
@@ -239,7 +239,7 @@ describe("useGroceryRealtime", () => {
     let finish = () => {};
     act(() => {
       mine.view.result.current.setItems((prev) => prev.filter((i) => i.id !== "b"));
-      void mine.view.result.current.trackEdit(() => new Promise<void>((r) => { finish = r; }));
+      void mine.view.result.current.trackEdit(() => new Promise<{ ok: boolean }>((r) => { finish = () => r({ ok: true }); }));
     });
     await tick(POLL_MS);
     expect(mine.ids()).toEqual(["a"]);
@@ -247,6 +247,30 @@ describe("useGroceryRealtime", () => {
     finish();
     await tick(1000);
     expect(mine.ids()).toEqual(["a"]);
+  });
+
+  it("agrees with the partner when both change the same item at once", async () => {
+    // No polling: this has to settle by itself
+    const mine = phone({ poll: false, saveDelay: 300 });
+    const theirs = phone({ poll: false });
+    await connected();
+    mine.check("a", true);
+    await tick(299);
+    // Our save commits, then theirs, before we hear that ours was saved
+    server.rows[0].checked = true;
+    theirs.check("a", false);
+    await tick(3000);
+    expect(mine.checked("a")).toBe(server.rows[0].checked);
+    expect(theirs.checked("a")).toBe(server.rows[0].checked);
+  });
+
+  it("re-reads after an edit whose response was lost", async () => {
+    const mine = phone({ poll: false });
+    await connected();
+    server.rows = [row("a")]; // the delete landed...
+    await act(async () => { await mine.view.result.current.trackEdit(async () => ({ ok: false })); });
+    await tick(1000);
+    expect(mine.ids()).toEqual(["a"]); // ...so the item doesn't linger
   });
 
   it("never blanks the list when signed out", async () => {

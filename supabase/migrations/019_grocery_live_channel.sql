@@ -1,4 +1,4 @@
--- Phone-to-phone check-offs (Phase 10A).
+-- Phone-to-phone check-offs (Phase 11A).
 --
 -- The app sends each check-off over a private Realtime Broadcast channel named
 -- grocery-live:<grocery_lists.id>. Private channels are authorized by RLS on

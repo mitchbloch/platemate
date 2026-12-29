@@ -7,14 +7,14 @@ import {
 } from "@/lib/groceryList";
 import { normalizeForMatching } from "@/lib/ingredientMerge";
 import { getPantryItems } from "@/lib/pantryItems";
-import { isWeekStart } from "@/lib/weekDates";
+import { isWeekStart, WEEK_START_ERROR } from "@/lib/weekDates";
 
 export async function GET(request: NextRequest) {
   try {
     const week = request.nextUrl.searchParams.get("week");
     if (!isWeekStart(week)) {
       return NextResponse.json(
-        { error: "Week must be a Sunday (YYYY-MM-DD)" },
+        { error: WEEK_START_ERROR },
         { status: 400 },
       );
     }
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
     if (!isWeekStart(body.weekStart)) {
       return NextResponse.json(
-        { error: "Week must be a Sunday (YYYY-MM-DD)" },
+        { error: WEEK_START_ERROR },
         { status: 400 },
       );
     }

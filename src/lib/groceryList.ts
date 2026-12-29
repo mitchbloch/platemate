@@ -409,6 +409,7 @@ export async function addGroceryListItem(
   return rowToGroceryListItem(data);
 }
 
+/** False if the item is gone, e.g. replaced when the list was regenerated. */
 export async function updateGroceryListItem(
   itemId: string,
   updates: Partial<{
@@ -421,7 +422,7 @@ export async function updateGroceryListItem(
     dismissed: boolean;
     sortOrder: number;
   }>,
-): Promise<void> {
+): Promise<boolean> {
   const supabase = await createClient();
 
   const row: Record<string, unknown> = {};
@@ -434,12 +435,14 @@ export async function updateGroceryListItem(
   if (updates.dismissed !== undefined) row.dismissed = updates.dismissed;
   if (updates.sortOrder !== undefined) row.sort_order = updates.sortOrder;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("grocery_list_items")
     .update(row)
-    .eq("id", itemId);
+    .eq("id", itemId)
+    .select("id");
 
   if (error) throw error;
+  return (data ?? []).length > 0;
 }
 
 export async function bulkUpdateSortOrder(
