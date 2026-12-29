@@ -4,16 +4,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { GroceryList, GroceryListItem, PinnedGroceryItem } from "@/lib/types";
 
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({
-    auth: {
-      getSession: async () => ({ data: { session: null } }),
-      getUser: async () => ({ data: { user: { id: "u1" } }, error: null }),
-    },
-    removeChannel: () => {},
-  }),
+vi.mock("@/hooks/useGroceryRealtime", () => ({
+  useGroceryRealtime: () => ({ broadcast: () => {}, trackEdit: (save: () => unknown) => save() }),
 }));
-vi.mock("@/lib/supabase/realtime", () => ({ subscribeToGroceryList: () => ({ unsubscribe: () => {} }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 import GroceryListView from "../GroceryListView";

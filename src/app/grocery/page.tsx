@@ -1,3 +1,4 @@
+import AppShell from "@/components/AppShell";
 import Nav from "@/components/Nav";
 import GroceryListView from "@/components/GroceryListView";
 import { getWeekStart, getMealPlanWithRecipes } from "@/lib/mealPlans";
@@ -21,8 +22,8 @@ export default async function GroceryPage() {
   const hasRecipeItems = groceryData.items.some((i) => i.recipeIds.length > 0);
 
   return (
-    <>
-      <Nav />
+    <AppShell>
+      <Nav docked />
       <main className="mx-auto max-w-5xl px-4 py-8">
         <GroceryListView
           initialList={groceryData.list}
@@ -35,6 +36,6 @@ export default async function GroceryPage() {
           initialFrequentItems={frequentItems}
         />
       </main>
-    </>
+    </AppShell>
   );
 }

@@ -321,7 +321,7 @@ Spec: [phase10_in_store_and_ratings.md](phase10_in_store_and_ratings.md).
 Branch `feature/grocery-in-store`.
 - [x] Docs: spec, PRD, CLAUDE.md
 - [ ] App shell + viewport recovery on Grocery
-- [ ] Extract `apiFetch`, `useGroceryRealtime`, `useGroceryMutations`; shared row converter
+- [ ] Extract `apiFetch`, `useGroceryRealtime`, `useGroceryQueue`; shared row converter
 - [ ] Check-off queue; snapshot merge; catch-up reads; broadcast; migration 019
 - [ ] Week default, remembered pick, week validation
 - [ ] Tests, lint, build, browser check, `/code-review`, PR
