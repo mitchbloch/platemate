@@ -174,8 +174,6 @@ export default function HouseholdSettings({
   // Edits made while a save is pending must accumulate — replacing the
   // payload would silently drop the earlier field's change.
   const pendingUpdates = useRef<Partial<Household>>({});
-  const latestHousehold = useRef(household);
-  latestHousehold.current = household;
 
   // ── Derived ──
   const currentMember = members.find((m) => m.userId === currentUserId);
@@ -188,7 +186,7 @@ export default function HouseholdSettings({
       setSaveStatus("saving");
       try {
         const res = await fetch(
-          `/api/households/${latestHousehold.current.id}/preferences`,
+          `/api/households/${household.id}/preferences`,
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -203,7 +201,7 @@ export default function HouseholdSettings({
         setTimeout(() => setSaveStatus("idle"), 3000);
       }
     },
-    []
+    [household.id]
   );
 
   const scheduleSave = useCallback(
@@ -220,8 +218,7 @@ export default function HouseholdSettings({
   );
 
   function updateHousehold<K extends keyof Household>(key: K, value: Household[K]) {
-    const next = { ...latestHousehold.current, [key]: value };
-    setHousehold(next);
+    setHousehold((prev) => ({ ...prev, [key]: value }));
     scheduleSave({ [key]: value });
   }
 
@@ -305,8 +302,7 @@ export default function HouseholdSettings({
       defaultStore = stores[0] ?? "other";
     }
 
-    const next = { ...latestHousehold.current, groceryStores: stores, defaultStore };
-    setHousehold(next);
+    setHousehold((prev) => ({ ...prev, groceryStores: stores, defaultStore }));
     scheduleSave({ groceryStores: stores, defaultStore });
   }
 
@@ -330,8 +326,7 @@ export default function HouseholdSettings({
     if (!stores.includes(defaultStore)) {
       defaultStore = stores[0] ?? "other";
     }
-    const next = { ...latestHousehold.current, groceryStores: stores, defaultStore };
-    setHousehold(next);
+    setHousehold((prev) => ({ ...prev, groceryStores: stores, defaultStore }));
     scheduleSave({ groceryStores: stores, defaultStore });
   }
 
