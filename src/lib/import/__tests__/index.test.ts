@@ -30,14 +30,18 @@ describe("extractImportSource — web", () => {
     expect(source.sections[0].label).toBe("STRUCTURED DATA");
     expect(JSON.parse(source.sections[0].text)).toMatchObject({
       name: "Lentil Soup",
-      recipeIngredient: ["1 cup brown lentils", "4 cups vegetable stock", "Fresh parsley, to serve"],
+      recipeIngredient: [
+        { index: 0, line: "1 cup brown lentils" },
+        { index: 1, line: "4 cups vegetable stock" },
+        { index: 2, line: "Fresh parsley, to serve" },
+      ],
       nutrition: { calories: "260 kcal" },
     });
     expect(source).toMatchObject({
       sourceName: "Example Kitchen",
       imageUrl: "https://cdn.example.com/lentil-1x1.jpg",
       sourceUrl: "https://www.example.com/recipes/lentil-soup/",
-      expectedIngredientCount: 3,
+      ingredientLines: ["1 cup brown lentils", "4 cups vegetable stock", "Fresh parsley, to serve"],
       images: [],
     });
   });
@@ -67,9 +71,8 @@ describe("extractImportSource — web", () => {
     expect(source.sections[0].label).toBe("PAGE TEXT");
     expect(source.sections[0].text).toContain("- 1 lb 93% lean ground turkey");
     expect(source.sections[0].text).not.toContain("<");
-    expect(source.sections[0].text).not.toContain("Subscribe"); // header chrome dropped
     expect(source.sourceName).toBe("Stealth Health Life");
-    expect(source.expectedIngredientCount).toBeUndefined();
+    expect(source.ingredientLines).toBeUndefined();
   });
 
   it("reports a near-empty page as no_recipe", async () => {

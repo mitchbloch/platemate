@@ -39,9 +39,9 @@ describe("extractImportSource — TikTok", () => {
     expect(source.sections).toEqual([
       {
         label: "CAPTION",
-        text: "High Protein Sheetpan Chicken Kebabs! 🔥 Chicken Kebabs - 1kg lean ground chicken - 2 tsp paprika };{ Oven Bake: 190°C | 20-25 minutes",
+        text: expect.stringMatching(/^High Protein Sheetpan Chicken Kebabs! 🔥 .* };\{ Oven Bake: 190°C .* garlic sauce$/),
       },
-      { label: "TRANSCRIPT", text: "Get your onions, bell pepper and garlic\nand blitz them in a food processor" },
+      { label: "TRANSCRIPT", text: expect.stringMatching(/^Get your onions, bell pepper and garlic\nand blitz them in a food processor\.\nAdd a kilo/) },
     ]);
     expect(source).toMatchObject({
       sourceName: "TikTok — Panacea Palm",
@@ -114,6 +114,17 @@ describe("extractImportSource — TikTok", () => {
   it("reports a page without the post data as blocked", async () => {
     stubFetch({ [CANONICAL]: () => htmlResponse(tiktokPage({ omitScope: true })) });
     expect((await failure(extractImportSource(CANONICAL, createDeadline(5_000)))).reason).toBe("blocked");
+  });
+
+  it("reads a post when the page leaves the status out", async () => {
+    stubFetch({ [CANONICAL]: () => htmlResponse(tiktokPage({ statusCode: null, imagePost: true })) });
+    expect((await extractImportSource(CANONICAL, createDeadline(5_000))).sections[0].text).toContain("1kg lean ground chicken");
+  });
+
+  it("finds no recipe in a title and hashtags, however many", async () => {
+    const desc = `The best garlic chicken 😍 ${Array.from({ length: 40 }, (_, i) => `#chickenrecipe${i}`).join(" ")} @someone https://example.com/${"x".repeat(200)}`;
+    stubFetch({ [CANONICAL]: () => htmlResponse(tiktokPage({ desc, subtitles: [] })) });
+    expect((await failure(extractImportSource(CANONICAL, createDeadline(5_000)))).reason).toBe("no_recipe");
   });
 
   it("maps a deleted post to not_found and a private one to login_required", async () => {

@@ -70,8 +70,9 @@ export async function extractTikTok(url: string, deadline: Deadline): Promise<Im
   if (!detail) throw new ImportFailure("blocked", "no webapp.video-detail on the page");
 
   const item = detail.itemInfo?.itemStruct;
-  if (detail.statusCode !== 0 || !item) {
-    const msg = `statusCode ${detail.statusCode} ${detail.statusMsg ?? ""}`.trim();
+  // The post itself is the proof of success: the status may be left out
+  if ((detail.statusCode ?? 0) !== 0 || !item) {
+    const msg = `statusCode ${detail.statusCode ?? "missing"} ${detail.statusMsg ?? ""}${item ? "" : " (no itemInfo.itemStruct)"}`.trim();
     const isPrivate = item?.privateItem || /private|login/i.test(detail.statusMsg ?? "");
     throw new ImportFailure(isPrivate ? "login_required" : "not_found", msg);
   }

@@ -193,8 +193,8 @@ export function validateGenerationResponse(
   let recipe: ParsedRecipe | null = null;
   if (d.recipe && typeof d.recipe === "object") {
     try {
-      recipe = validateParsedRecipe(d.recipe);
-      recipe = { ...recipe, sourceName: "Generated with Platemate", imageUrl: null };
+      const parsed = validateParsedRecipe(d.recipe);
+      if (parsed.instructions.length > 0) recipe = { ...parsed, sourceName: "Generated with Platemate", imageUrl: null };
     } catch {
       recipe = null;
     }

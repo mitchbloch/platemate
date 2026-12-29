@@ -4,6 +4,8 @@ export interface ApiResult<T> {
   status: number;
   data: T | null;
   error: string | null;
+  /** The whole answer when it wasn't ok, for callers that act on its fields */
+  reply?: Record<string, unknown>;
 }
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -38,8 +40,8 @@ export async function apiFetch<T = unknown>(
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- no router outside components
       window.location.assign("/signup?step=household");
     }
-    const error = typeof data?.error === "string" ? data.error : `Request failed (${res.status})`;
-    return { ok: false, status: res.status, data: null, error };
+    const error = typeof data?.error === "string" ? data.error : `Something went wrong (${res.status})`;
+    return { ok: false, status: res.status, data: null, error, reply: data ?? {} };
   } catch {
     return { ok: false, status: 0, data: null, error: "Can't reach Platemate" };
   } finally {

@@ -7,7 +7,7 @@ import { cleanInlineText } from "./text";
 export interface JsonLdRecipe {
   /** Pruned to recipe fields, strings cleaned */
   recipe: Record<string, unknown>;
-  ingredientCount: number;
+  ingredients: string[];
   imageUrl: string | null;
 }
 
@@ -183,7 +183,7 @@ export function extractRecipeJsonLd(html: string, pageUrl: string): JsonLdRecipe
 
   return {
     recipe: prune(best.recipe, best.ingredients, best.instructions),
-    ingredientCount: best.ingredients.length,
+    ingredients: best.ingredients,
     imageUrl: imageOf(best.recipe.image ?? best.recipe.thumbnailUrl, pageUrl),
   };
 }

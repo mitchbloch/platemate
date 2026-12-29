@@ -67,7 +67,8 @@ export const blogPostPage = `<!doctype html><html><head><title>High Protein Chil
 export const TIKTOK_VTT_URL = "https://v16m-webapp.tiktokcdn-us.com/abc/subtitle.vtt?expire=1793722032";
 
 export function tiktokPage(opts: {
-  statusCode?: number;
+  /** null leaves it out */
+  statusCode?: number | null;
   statusMsg?: string;
   desc?: string;
   subtitles?: { Url: string; Source: string; LanguageCodeName: string; Format?: string }[];
@@ -77,7 +78,7 @@ export function tiktokPage(opts: {
 } = {}): string {
   const item = {
     id: "7641621946563661078",
-    desc: opts.desc ?? "High Protein Sheetpan Chicken Kebabs! 🔥 Chicken Kebabs - 1kg lean ground chicken - 2 tsp paprika };{ Oven Bake: 190°C | 20-25 minutes",
+    desc: opts.desc ?? "High Protein Sheetpan Chicken Kebabs! 🔥 Chicken Kebabs - 1kg lean ground chicken - 2 tsp paprika };{ Oven Bake: 190°C | 20-25 minutes. Blitz the vegetables, mix with the chicken and spices, press flat on a tray, bake, then slice and serve in wraps with garlic sauce",
     textLanguage: "en",
     privateItem: opts.privateItem ?? false,
     author: { uniqueId: "panaceapalm", nickname: "Panacea Palm" },
@@ -93,7 +94,7 @@ export function tiktokPage(opts: {
     ? { "webapp.app-context": {} }
     : {
         "webapp.app-context": {},
-        "webapp.video-detail": { statusCode: opts.statusCode ?? 0, statusMsg: opts.statusMsg ?? "", itemInfo: { itemStruct: item } },
+        "webapp.video-detail": { ...(opts.statusCode === null ? {} : { statusCode: opts.statusCode ?? 0 }), statusMsg: opts.statusMsg ?? "", itemInfo: { itemStruct: item } },
       };
   return `<!DOCTYPE html><html><head><title>TikTok</title></head><body><div id="app"></div>
 <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({ __DEFAULT_SCOPE__: scope })}</script></body></html>`;
@@ -108,15 +109,17 @@ Get your onions, bell pepper and garlic
 Get your onions, bell pepper and garlic
 
 00:00:03.000 --> 00:00:05.000
-and blitz them in a food processor`;
+and blitz them in a food processor.
+
+00:00:05.000 --> 00:00:20.000
+Add a kilo of lean ground chicken, two teaspoons of paprika and one of salt, mix it all together, press it flat onto a lined tray and bake it for twenty five minutes until it is golden, then slice it up`;
 
 // ── YouTube watch page (`ytInitialPlayerResponse` shape) ──
 
 export const YT_ID = "8j5Z9IHEAj8";
 export const YT_WATCH = `https://www.youtube.com/watch?v=${YT_ID}`;
-export const YT_OEMBED = `https://www.youtube.com/oembed?url=${encodeURIComponent(YT_WATCH)}&format=json`;
 export const YT_DESCRIPTION =
-  "This easy skillet mushroom chicken is dinner in 20 minutes! 🍄 };\n\nIngredients:\n- 2 chicken breasts\n- 8 oz mushrooms\n\nMethod: sear, deglaze, simmer.";
+  "This easy skillet mushroom chicken is dinner in 20 minutes! 🍄 };\n\nIngredients:\n- 2 chicken breasts\n- 8 oz mushrooms\n- 1 cup stock\n\nMethod: sear the chicken, deglaze the pan, add the mushrooms and simmer until done.";
 
 export function youTubePage(opts: { status?: string; reason?: string; description?: string } = {}): string {
   const player = {

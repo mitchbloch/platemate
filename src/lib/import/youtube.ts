@@ -1,7 +1,7 @@
 import { fetchPage, type Deadline } from "./fetchPage";
 import { ImportFailure } from "./failure";
 import { creditedSourceName, stripTracking } from "./platforms";
-import { extractEmbeddedJson, extractMeta } from "./text";
+import { extractEmbeddedJson } from "./text";
 import type { ImportSource } from ".";
 
 /** YouTube: the watch page embeds the full description (og:description is
@@ -32,19 +32,6 @@ export function youTubeVideoId(url: string): string | null {
   return valid(match?.[1]);
 }
 
-async function fetchOEmbed(id: string, deadline: Deadline): Promise<{ title?: string; author_name?: string } | null> {
-  const watch = `https://www.youtube.com/watch?v=${id}`;
-  try {
-    const { text } = await fetchPage(`https://www.youtube.com/oembed?url=${encodeURIComponent(watch)}&format=json`, {
-      deadline,
-      accept: "application/json",
-    });
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
 export async function extractYouTube(url: string, deadline: Deadline): Promise<ImportSource> {
   const id = youTubeVideoId(url);
   if (!id) throw new ImportFailure("unsupported", "not a YouTube video URL");
@@ -56,26 +43,14 @@ export async function extractYouTube(url: string, deadline: Deadline): Promise<I
   const status = player?.playabilityStatus?.status;
   if (status === "ERROR") throw new ImportFailure("not_found", player?.playabilityStatus?.reason ?? "video unavailable");
 
-  let title: string | undefined;
-  let author: string | undefined;
-  let description: string | null = null;
-
-  if (player && status === "OK") {
-    ({ title, author } = player.videoDetails ?? {});
-    description = player.videoDetails?.shortDescription?.trim() || null;
-  } else {
-    // Consent wall, "confirm you're not a bot", or age gate: take what the
-    // public preview offers — never set consent cookies or retry around it
-    const oembed = await fetchOEmbed(id, deadline);
-    title = oembed?.title;
-    author = oembed?.author_name;
-    description = onConsentWall ? null : extractMeta(page.text, "og:description");
-    if (!title && !description) {
-      throw new ImportFailure(status === "LOGIN_REQUIRED" ? "blocked" : "no_recipe", `playability ${status ?? "unknown"}`);
-    }
+  // Consent wall, "confirm you're not a bot", age gate. The public preview
+  // cuts the description at ~160 chars, which is never the whole recipe
+  if (!player || status !== "OK") {
+    throw new ImportFailure("blocked", onConsentWall ? "consent wall" : `playability ${status ?? "unknown"}`);
   }
 
-  const caption = [title, description].filter(Boolean).join("\n\n");
+  const { title, author, shortDescription } = player.videoDetails ?? {};
+  const caption = [title, shortDescription?.trim()].filter(Boolean).join("\n\n");
   return {
     sections: [{ label: "CAPTION", text: caption }],
     images: [],

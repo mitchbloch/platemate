@@ -389,15 +389,28 @@ Merged 2026-12-29 (PR #57). No migration.
 - [ ] Not done: keeping a copy of the list for opening the app with no connection
 
 ### Batch 6: Planning and recipe safety
-Branch `feature/week-and-recipe-safety`. No migration.
+Merged 2026-12-29 (PR #58). No migration.
 - [x] Plan: load errors with Retry, instant adds, no results on the wrong week, messages instead of alerts
 - [x] Recipes: warn before overwriting someone's edit; say what deleting removes
 - [x] Accounts without a household go to household setup
 - [x] Home shows this week
 - [ ] USER: try it on the live site
 
+### Batch 7: Import robustness
+Branch `feature/import-robustness`. No migration.
+- [x] Clear messages for slow, too long and refused imports; no raw errors
+- [x] A recipe without steps still opens for review
+- [x] Warnings on the review screen
+- [x] Structured recipes: the model points at ingredient lines instead of copying them
+- [x] Page text keeps `<header>` and `<form>`; Instagram matches are checked
+- [x] Evals with expected results; daily drift check
+- [ ] USER: `npm run eval:import -- --parse --compare` before merging
+
+### Next, on its own: offer to delete a recipe rated 1 or 2 stars
+Owner's idea, 2026-12-29. A quiet offer under the stars, not a pop-up. It opens the delete warning, and says if the partner rated the recipe higher.
+
 ### Later batches
-- [ ] Batches 7 to 10: imports, performance, nutrition depth, cook mode
+- [ ] Batches 8 to 10: performance, nutrition depth, cook mode
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
 Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).

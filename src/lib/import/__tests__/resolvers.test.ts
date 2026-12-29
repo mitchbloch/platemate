@@ -88,15 +88,32 @@ describe("extractImportSource — Pinterest", () => {
 describe("extractImportSource — Instagram", () => {
   beforeEach(() => vi.stubEnv("BRAVE_SEARCH_API_KEY", "test-key"));
 
-  it("imports the same video cross-posted to TikTok", async () => {
+  const reel = { url: "https://www.instagram.com/reel/DCt9t_QSvOc/", title: "Panacea Palm on Instagram", description: "Sheetpan chicken <strong>kebabs</strong> with garlic sauce" };
+  const same = { url: TIKTOK, title: "High Protein Sheetpan Chicken Kebabs", description: "panaceapalm on TikTok" };
+  const other = { url: "https://www.tiktok.com/@x/video/1", title: "Easy chicken recipe", description: "Watch this video" };
+  const search = (...results: object[]) => ({ [braveUrl(REEL)]: () => jsonResponse({ web: { results } }) });
+
+  it("imports the same video cross-posted to TikTok, and says where it came from", async () => {
     stubFetch({
-      [braveUrl(REEL)]: () => jsonResponse({ web: { results: [{ url: "https://www.instagram.com/p/x/" }, { url: TIKTOK }] } }),
+      ...search(reel, other, same),
       [TIKTOK]: () => htmlResponse(tiktokPage()),
       [TIKTOK_VTT_URL]: () => textResponse(tiktokVtt, "video/mp4"),
     });
     const source = await extractImportSource(REEL, createDeadline(5_000));
     expect(source.sourceName).toBe("TikTok — Panacea Palm");
     expect(source.sections.map((s) => s.label)).toEqual(["CAPTION", "TRANSCRIPT"]);
+    expect(source.note).toBe("Instagram can't be read directly, so this came from TikTok — Panacea Palm. Check that it's the same recipe.");
+  });
+
+  it.each([
+    ["another video", [reel, other]],
+    ["a result that can't be compared with the reel", [same]],
+    ["results without text", [{ url: reel.url }, { url: TIKTOK }]],
+    ["a broken answer", [null, { url: 5 }]],
+  ])("doesn't import %s", async (_name, results) => {
+    const calls = stubFetch(search(...(results as object[])));
+    expect(await failure(extractImportSource(REEL, createDeadline(5_000)))).toMatchObject({ reason: "blocked", detail: "Instagram requires login; no cross-post found" });
+    expect(calls).toHaveLength(1);
   });
 
   it("reports blocked when no cross-post exists (user pastes or screenshots)", async () => {
@@ -111,8 +128,8 @@ describe("extractImportSource — Instagram", () => {
     expect(calls).toEqual([]);
   });
 
-  it("treats a search API error as no cross-post", async () => {
+  it("treats a search API error as no cross-post, and logs it", async () => {
     stubFetch({ [braveUrl(REEL)]: () => htmlResponse("rate limited", 429) });
-    expect((await failure(extractImportSource(REEL, createDeadline(5_000)))).reason).toBe("blocked");
+    expect(await failure(extractImportSource(REEL, createDeadline(5_000)))).toMatchObject({ reason: "blocked", detail: "Instagram requires login; search failed: HTTP 429" });
   });
 });

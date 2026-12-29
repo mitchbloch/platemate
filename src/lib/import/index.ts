@@ -2,7 +2,7 @@ import { absoluteHttpUrl, creditedSourceName, detectSource, stripTracking } from
 import { fetchPage, subDeadline, type Deadline } from "./fetchPage";
 import { ImportFailure } from "./failure";
 import { extractRecipeJsonLd, extractSocialPosting } from "./jsonLd";
-import { extractMeta, htmlToText } from "./text";
+import { contentLength, extractMeta, htmlToText } from "./text";
 import { extractTikTok } from "./tiktok";
 import { extractYouTube } from "./youtube";
 
@@ -19,8 +19,11 @@ export interface ImportSource {
   imageUrl: string | null;
   /** Clean URL to save with the recipe (tracking params removed) */
   sourceUrl: string | null;
-  /** Ingredient count in structured data, for a completeness warning */
-  expectedIngredientCount?: number;
+  /** The page's own ingredient lines, numbered in STRUCTURED DATA: Claude
+   *  answers with the numbers */
+  ingredientLines?: string[];
+  /** Something about how this was found that the user should check */
+  note?: string;
 }
 
 /** One budget per import, inside the route's 60s maxDuration (decision 9).
@@ -31,7 +34,9 @@ export const EXTRACT_BUDGET_MS = 15_000;
 /** Most text from a web page sent to Claude, whether structured data or
  *  visible page text (tags removed, so 60k covers a long page). */
 const SECTION_TEXT_LIMIT = 60_000;
-const MIN_PAGE_TEXT = 200;
+/** Less text than this holds no full recipe, and Claude would have to invent
+ *  one. Text and screenshots the user adds have no minimum. */
+const MIN_CONTENT_LENGTH = 200;
 
 /** A recipe web page: its Recipe JSON-LD when present, else its text */
 async function extractWeb(url: string, deadline: Deadline): Promise<ImportSource> {
@@ -45,12 +50,13 @@ async function extractWeb(url: string, deadline: Deadline): Promise<ImportSource
   };
 
   if (ld) {
-    const structured = JSON.stringify(ld.recipe);
+    const recipeIngredient = ld.ingredients.map((line, index) => ({ index, line }));
+    const structured = JSON.stringify({ ...ld.recipe, recipeIngredient });
     if (structured.length <= SECTION_TEXT_LIMIT) {
       return {
         ...base,
         sections: [{ label: "STRUCTURED DATA", text: structured }],
-        expectedIngredientCount: ld.ingredientCount,
+        ingredientLines: ld.ingredients,
       };
     }
     // Cutting JSON partway would hand Claude broken data; read the page instead
@@ -58,7 +64,6 @@ async function extractWeb(url: string, deadline: Deadline): Promise<ImportSource
   }
 
   const text = htmlToText(page.text);
-  if (text.length < MIN_PAGE_TEXT) throw new ImportFailure("no_recipe", `page text only ${text.length} chars`);
   return { ...base, sections: [{ label: "PAGE TEXT", text: text.slice(0, SECTION_TEXT_LIMIT) }] };
 }
 
@@ -67,7 +72,6 @@ async function extractWeb(url: string, deadline: Deadline): Promise<ImportSource
 /** Pinterest/Instagram resolve to another URL; follow at most this many */
 const MAX_HOPS = 1;
 const CROSS_POST_BUDGET_MS = 5_000;
-const MIN_PIN_DESCRIPTION = 200;
 
 async function extractPinterest(url: string, deadline: Deadline, hops: number): Promise<ImportSource> {
   const page = await fetchPage(url, { deadline }); // pin.it short links redirect here
@@ -84,7 +88,7 @@ async function extractPinterest(url: string, deadline: Deadline, hops: number): 
     }
   }
 
-  if (post && post.description.length >= MIN_PIN_DESCRIPTION) {
+  if (post && contentLength(post.description) >= MIN_CONTENT_LENGTH) {
     return {
       sections: [{ label: "CAPTION", text: post.description }],
       images: [],
@@ -96,10 +100,45 @@ async function extractPinterest(url: string, deadline: Deadline, hops: number): 
   throw outboundFailure ?? new ImportFailure("no_recipe", "pin has no outbound link or description");
 }
 
-/** Brave Search for the same video cross-posted to TikTok/YouTube */
-async function searchForCrossPost(url: string, deadline: Deadline): Promise<string | null> {
+interface SearchResult {
+  url: string;
+  title?: string;
+  description?: string;
+}
+
+/** Words that any two recipe posts share */
+const COMMON_WORDS = new Set([
+  "recipe", "recipes", "instagram", "tiktok", "youtube", "video", "videos", "reel", "reels", "shorts", "watch", "likes", "comments",
+  "food", "cooking", "easy", "quick", "healthy", "delicious", "with", "from", "this", "that", "your", "make", "made", "more", "have",
+]);
+
+function significantWords({ title, description }: SearchResult): Set<string> {
+  const words = `${title ?? ""} ${description ?? ""}`.replace(/<[^>]+>/g, "").toLowerCase().match(/\p{L}{4,}/gu) ?? [];
+  return new Set(words.filter((word) => !COMMON_WORDS.has(word)));
+}
+
+const instagramId = (url: string) => url.match(/\/(?:p|reels?|tv)\/([\w-]+)/)?.[1];
+
+/** The first TikTok or YouTube result that reads like the same post as the
+ *  search's own result for `url`. Without that one there's nothing to compare. */
+export function pickCrossPost(url: string, results: SearchResult[]): string | null {
+  const id = instagramId(url);
+  const original = results.find((r) => detectSource(r.url) === "instagram" && id && instagramId(r.url) === id);
+  if (!original) return null;
+  const words = significantWords(original);
+  const match = results.find(
+    (r) =>
+      ["tiktok", "youtube"].includes(detectSource(r.url)) &&
+      [...significantWords(r)].filter((word) => words.has(word)).length >= 2,
+  );
+  return match?.url ?? null;
+}
+
+/** Brave Search for the same video cross-posted to TikTok/YouTube. `detail`
+ *  says why there is none, for the log. */
+async function searchForCrossPost(url: string, deadline: Deadline): Promise<{ url: string | null; detail: string }> {
   const apiKey = process.env.BRAVE_SEARCH_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) return { url: null, detail: "no search key" };
   try {
     const response = await fetch(
       `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(url)}&count=10`,
@@ -108,26 +147,38 @@ async function searchForCrossPost(url: string, deadline: Deadline): Promise<stri
         headers: { Accept: "application/json", "Accept-Encoding": "gzip", "X-Subscription-Token": apiKey },
       },
     );
-    if (!response.ok) return null;
+    if (!response.ok) return { url: null, detail: `search failed: HTTP ${response.status}` };
     const data = await response.json();
-    const results = data?.web?.results as Array<{ url?: unknown }> | undefined;
-    const match = results?.find((r) => typeof r.url === "string" && ["tiktok", "youtube"].includes(detectSource(r.url)));
-    return (match?.url as string | undefined) ?? null;
-  } catch {
-    return null;
+    const results = Array.isArray(data?.web?.results) ? (data.web.results as Partial<SearchResult>[]) : [];
+    const match = pickCrossPost(url, results.filter((r): r is SearchResult => typeof r?.url === "string"));
+    return { url: match, detail: match ? "" : "no cross-post found" };
+  } catch (error) {
+    return { url: null, detail: `search failed: ${error instanceof Error ? error.name : "unknown"}` };
   }
 }
 
 /** Instagram serves no caption without a login, so look for the same
  *  video on TikTok/YouTube; otherwise the user pastes or screenshots it */
 async function extractInstagram(url: string, deadline: Deadline, hops: number): Promise<ImportSource> {
-  const crossPost = hops < MAX_HOPS ? await searchForCrossPost(url, deadline) : null;
-  if (crossPost) return extractImportSource(crossPost, deadline, hops + 1);
-  throw new ImportFailure("blocked", "Instagram requires login; no cross-post found");
+  const crossPost = hops < MAX_HOPS ? await searchForCrossPost(url, deadline) : { url: null, detail: "too many hops" };
+  if (!crossPost.url) {
+    throw new ImportFailure("blocked", `Instagram requires login; ${crossPost.detail}`);
+  }
+  const source = await extractImportSource(crossPost.url, deadline, hops + 1);
+  return { ...source, note: `Instagram can't be read directly, so this came from ${source.sourceName}. Check that it's the same recipe.` };
 }
 
 /** Extract importable content from any supported URL */
 export async function extractImportSource(url: string, deadline: Deadline, hops = 0): Promise<ImportSource> {
+  const source = await extractFrom(url, deadline, hops);
+  const length = contentLength(source.sections.map((s) => s.text).join("\n"));
+  if (!source.ingredientLines && length < MIN_CONTENT_LENGTH) {
+    throw new ImportFailure("no_recipe", `only ${length} chars of text`);
+  }
+  return source;
+}
+
+function extractFrom(url: string, deadline: Deadline, hops: number): Promise<ImportSource> {
   switch (detectSource(url)) {
     case "tiktok":
       return extractTikTok(url, deadline);

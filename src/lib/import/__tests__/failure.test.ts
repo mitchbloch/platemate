@@ -26,14 +26,22 @@ describe("importErrorResult", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("turns anything else into a 500 with its message, logged as an error", () => {
-    expect(importErrorResult(new Error("Importing took too long — try again"), ctx)).toEqual({
+  it.each([
+    ["timeout", "That took too long."],
+    ["too_long", "That recipe is too long to import in one go."],
+    ["refused", "The assistant couldn't read that content."],
+  ] as const)("offers Paste Text after %s", (reason, message) => {
+    expect(importErrorResult(new ImportFailure(reason), ctx)).toMatchObject({ status: 422, body: { error: message, reason, canPaste: true } });
+  });
+
+  it("turns anything else into a 500 that hides the cause, logged as an error", () => {
+    expect(importErrorResult(new Error("secret detail"), ctx)).toEqual({
       status: 500,
-      body: { error: "Importing took too long — try again" },
+      body: { error: "Couldn't read the recipe right now — try again in a minute" },
     });
     expect(JSON.parse(info.mock.calls[0][1] as string)).toMatchObject({ outcome: "error" });
     expect(error).toHaveBeenCalled();
-    expect(importErrorResult("weird", ctx).body).toEqual({ error: "Failed to import recipe" });
+    expect(importErrorResult("weird", ctx).status).toBe(500);
   });
 });
 
