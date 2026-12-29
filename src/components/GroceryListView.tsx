@@ -5,6 +5,8 @@ import { useClickOutside } from "@/hooks/useClickOutside";
 import { useGroceryQueue } from "@/hooks/useGroceryQueue";
 import { useGroceryRealtime } from "@/hooks/useGroceryRealtime";
 import { useListPlan } from "@/hooks/useListPlan";
+import { useSettledChecks } from "@/hooks/useSettledChecks";
+import { useWakeLock } from "@/hooks/useWakeLock";
 import { apiFetch } from "@/lib/apiFetch";
 import { upsertItem, withChange, type SyncField } from "@/lib/grocerySync";
 import type { GroceryList, GroceryListItem, GroceryListStatus, GroceryListWithItems, GroceryDisplayCategory, IngredientCategory, PantryItem, PinnedGroceryItem, StoreName } from "@/lib/types";
@@ -17,6 +19,7 @@ import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import { findStapleListItem, indexStaples, stapleForItem } from "@/lib/weeklyStaples";
 import { useToast, ToastContainer } from "@/components/Toast";
 import CompletionModal from "@/components/CompletionModal";
+import ShopBar from "@/components/ShopBar";
 import {
   DndContext,
   closestCenter,
@@ -144,6 +147,9 @@ export default function GroceryListView({
     queue.start();
     return unsubscribe;
   }, [queue, showToast]);
+
+  useWakeLock(mode === "shop");
+  const settledChecks = useSettledChecks(list?.id ?? null, items);
 
   // ── Completion Detection ──
   // checkedCount/activeCount computed early for the effect
@@ -495,18 +501,31 @@ export default function GroceryListView({
     }
   }
 
+  /** Save a new item, and show it unless another week was opened meanwhile. */
+  async function createItem(item: { name: string; category: string; store: StoreName; quantity?: number | null; unit?: string | null }) {
+    const week = fetchSeq.current;
+    const created = await saveItems<GroceryListItem>("POST", item);
+    if (week === fetchSeq.current) setItems((prev) => upsertItem(prev, created));
+  }
+
+  /** Shop mode's bar: just a name. */
+  async function quickAdd(name: string): Promise<boolean> {
+    try {
+      await createItem({ name, category: "Other", store: "trader-joes" });
+      showToast(`"${name}" added`, "success");
+      return true;
+    } catch {
+      showToast(`Couldn't add "${name}"`);
+      return false;
+    }
+  }
+
   /** Lists created before a staple was pinned don't have it — add it now. */
   async function addStapleToList(staple: PinnedGroceryItem) {
     if (!list) return;
     try {
-      const created = await saveItems<GroceryListItem>("POST", {
-        name: staple.name,
-        quantity: staple.quantity,
-        unit: staple.unit,
-        category: staple.category,
-        store: staple.store,
-      });
-      setItems((prev) => upsertItem(prev, created));
+      const { name, quantity, unit, category, store } = staple;
+      await createItem({ name, quantity, unit, category, store });
       showToast(`"${staple.name}" added to this week`, "success");
     } catch {
       showToast("Failed to add staple to this week", "error");
@@ -537,8 +556,7 @@ export default function GroceryListView({
 
     try {
       // Add to grocery list
-      const newItem = await saveItems<GroceryListItem>("POST", { name, category, store, quantity, unit });
-      setItems((prev) => upsertItem(prev, newItem));
+      await createItem({ name, category, store, quantity, unit });
 
       // Also pin as weekly staple if toggled
       if (isWeekly) {
@@ -802,6 +820,60 @@ export default function GroceryListView({
     );
   }
 
+  // ── Items of one section ──
+
+  function renderRow(item: GroceryListItem) {
+    return (
+      <GroceryItemRow
+        item={item}
+        mode={mode}
+        isPinned={stapleForItem(stapleIndex, item) !== undefined}
+        isCompleted={!!isCompleted}
+        closeKey={closeKey}
+        onToggle={() => toggleCheck(item)}
+        onDismiss={() => dismissItem(item)}
+        onMarkPantry={() => markAsPantryStaple(item)}
+        onMoveToWeekly={() => moveToWeeklyStaples(item)}
+        onRemoveWeekly={() => removeStapleForItem(item)}
+        onRemove={() => removeItem(item)}
+        onChangeStore={(store) => changeStore(item, store)}
+        isEditing={editingItemId === item.id}
+        onStartEdit={() => setEditingItemId(item.id)}
+        onSaveEdit={(updates) => editItem(item, updates)}
+        onCancelEdit={() => setEditingItemId(null)}
+      />
+    );
+  }
+
+  function renderItems(groupItems: GroceryListItem[]) {
+    const sortable = mode === "edit" && !isCompleted;
+    const isDone = (item: GroceryListItem) => mode === "shop" && settledChecks.has(item.id);
+    const done = groupItems.filter(isDone);
+    const left = groupItems.filter((i) => !isDone(i));
+    return (
+      <>
+        <SortableItemGroup items={left} enabled={sortable} onReorder={handleReorder}>
+          {left.map((item) => (
+            <SortableItemWrapper key={item.id} id={item.id} enabled={sortable}>
+              {renderRow(item)}
+            </SortableItemWrapper>
+          ))}
+        </SortableItemGroup>
+        {done.length > 0 && (
+          <details key={list?.id} className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm text-text-muted transition-colors hover:bg-border-light [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="w-6 text-center transition-transform group-open:rotate-90">&#9656;</span>
+              Checked ({done.length})
+            </summary>
+            {done.map((item) => (
+              <div key={item.id}>{renderRow(item)}</div>
+            ))}
+          </details>
+        )}
+      </>
+    );
+  }
+
   // ── Render ──
 
   const checkedCount = activeItems.filter((i) => i.checked).length;
@@ -813,7 +885,7 @@ export default function GroceryListView({
 
   return (
     <div className="space-y-6">
-      <ToastContainer toasts={toasts} />
+      <ToastContainer toasts={toasts} raised={mode === "shop"} />
       {waitingCount > 0 && (
         <p role="status" className="sticky top-0 z-10 rounded-lg bg-gold-light px-3 py-2 text-center text-xs font-medium text-text">
           {waitingCount} {waitingCount === 1 ? "change" : "changes"} waiting to sync
@@ -914,14 +986,10 @@ export default function GroceryListView({
           {/* List content */}
           {list && (
             <>
-              {/* Summary + Actions */}
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              {/* Summary + Actions (Shop mode has them in its bar) */}
+              {mode === "edit" && <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-text-muted">
-                  {isCompleted
-                    ? `${activeCount} items`
-                    : mode === "shop"
-                      ? `${checkedCount}/${activeCount} items checked`
-                      : `${activeCount} items`}
+                  {activeCount} items
                   {dismissedItems.length > 0 && (
                     <span className="ml-1 text-text-muted">
                       ({dismissedItems.length} excluded)
@@ -936,7 +1004,7 @@ export default function GroceryListView({
                     >
                       Reopen
                     </button>
-                  ) : mode === "edit" ? (
+                  ) : (
                     <>
                       <button
                         onClick={() => switchMode("shop")}
@@ -954,24 +1022,9 @@ export default function GroceryListView({
                         </button>
                       )}
                     </>
-                  ) : (
-                    <>
-                      <button
-                        onClick={copyToClipboard}
-                        className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark"
-                      >
-                        {copied ? "Copied!" : "Copy to Notes"}
-                      </button>
-                      <button
-                        onClick={() => switchMode("edit")}
-                        className="rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary transition-colors hover:bg-border-light"
-                      >
-                        Back to Edit
-                      </button>
-                    </>
                   )}
                 </div>
-              </div>
+              </div>}
 
               {/* Pantry auto-excluded banner */}
               {pantryBanner.length > 0 && (
@@ -1023,34 +1076,7 @@ export default function GroceryListView({
                   <h2 className="mb-2 text-sm font-medium text-text-muted">
                     {group.label}
                   </h2>
-                  <SortableItemGroup
-                    items={group.items}
-                    enabled={mode === "edit" && !isCompleted}
-                    onReorder={handleReorder}
-                  >
-                    {group.items.map((item) => (
-                      <SortableItemWrapper key={item.id} id={item.id} enabled={mode === "edit" && !isCompleted}>
-                        <GroceryItemRow
-                          item={item}
-                          mode={mode}
-                          isPinned={stapleForItem(stapleIndex, item) !== undefined}
-                          isCompleted={!!isCompleted}
-                          closeKey={closeKey}
-                          onToggle={() => toggleCheck(item)}
-                          onDismiss={() => dismissItem(item)}
-                          onMarkPantry={() => markAsPantryStaple(item)}
-                          onMoveToWeekly={() => moveToWeeklyStaples(item)}
-                          onRemoveWeekly={() => removeStapleForItem(item)}
-                          onRemove={() => removeItem(item)}
-                          onChangeStore={(store) => changeStore(item, store)}
-                          isEditing={editingItemId === item.id}
-                          onStartEdit={() => setEditingItemId(item.id)}
-                          onSaveEdit={(updates) => editItem(item, updates)}
-                          onCancelEdit={() => setEditingItemId(null)}
-                        />
-                      </SortableItemWrapper>
-                    ))}
-                  </SortableItemGroup>
+                  {renderItems(group.items)}
                   {/* Inline add (edit mode only) */}
                   {mode === "edit" && !isCompleted && (
                     <>
@@ -1103,34 +1129,7 @@ export default function GroceryListView({
                   <h2 className="mb-2 text-sm font-medium text-gold">
                     {group.label}
                   </h2>
-                  <SortableItemGroup
-                    items={group.items}
-                    enabled={mode === "edit" && !isCompleted}
-                    onReorder={handleReorder}
-                  >
-                    {group.items.map((item) => (
-                      <SortableItemWrapper key={item.id} id={item.id} enabled={mode === "edit" && !isCompleted}>
-                        <GroceryItemRow
-                          item={item}
-                          mode={mode}
-                          isPinned={stapleForItem(stapleIndex, item) !== undefined}
-                          isCompleted={!!isCompleted}
-                          closeKey={closeKey}
-                          onToggle={() => toggleCheck(item)}
-                          onDismiss={() => dismissItem(item)}
-                          onMarkPantry={() => markAsPantryStaple(item)}
-                          onMoveToWeekly={() => moveToWeeklyStaples(item)}
-                          onRemoveWeekly={() => removeStapleForItem(item)}
-                          onRemove={() => removeItem(item)}
-                          onChangeStore={(store) => changeStore(item, store)}
-                          isEditing={editingItemId === item.id}
-                          onStartEdit={() => setEditingItemId(item.id)}
-                          onSaveEdit={(updates) => editItem(item, updates)}
-                          onCancelEdit={() => setEditingItemId(null)}
-                        />
-                      </SortableItemWrapper>
-                    ))}
-                  </SortableItemGroup>
+                  {renderItems(group.items)}
                 </div>
               ))}
 
@@ -1344,6 +1343,18 @@ export default function GroceryListView({
                   )}
                 </div>
               )}
+
+              {mode === "shop" && (
+                <ShopBar
+                  key={list.id}
+                  checkedCount={checkedCount}
+                  totalCount={activeCount}
+                  onAdd={quickAdd}
+                  onCopy={copyToClipboard}
+                  copied={copied}
+                  onEdit={() => switchMode("edit")}
+                />
+              )}
             </>
           )}
         </>
@@ -1431,40 +1442,36 @@ function GroceryItemRow({
   }
 
   if (mode === "shop") {
-    // Shop mode: click entire row to toggle
+    // The whole row is the checkbox's label. No store: anything that isn't from
+    // Trader Joe's is under its store's heading, and names need the room.
     return (
-      <div
-        onClick={onToggle}
-        role="button"
-        className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors ${
+      <label
+        className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors ${
           item.checked ? "opacity-50" : "hover:bg-border-light"
         }`}
       >
         <input
           type="checkbox"
           checked={item.checked}
-          readOnly
-          className="pointer-events-none h-4 w-4 shrink-0 rounded border-border text-primary focus:ring-primary"
+          onChange={onToggle}
+          className="h-6 w-6 shrink-0 rounded border-border text-primary focus:ring-primary"
         />
         <span
-          className={`flex-1 text-sm ${
+          className={`min-w-0 flex-1 text-base ${
             item.checked ? "text-text-muted line-through" : "text-text"
           }`}
         >
           {item.name}
         </span>
         {qty && (
-          <span className={`shrink-0 text-xs font-medium ${item.checked ? "text-text-muted" : "text-text-secondary"}`}>{qty}</span>
+          <span className={`shrink-0 text-sm font-semibold ${item.checked ? "text-text-muted" : "text-text"}`}>{qty}</span>
         )}
         {isPinned && (
-          <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-[10px] font-medium text-primary">
+          <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-xs font-medium text-primary">
             weekly
           </span>
         )}
-        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${storeBadgeClasses(item.store)}`}>
-          {STORE_LABELS[item.store]}
-        </span>
-      </div>
+      </label>
     );
   }
 

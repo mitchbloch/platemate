@@ -370,17 +370,26 @@ Merged 2026-12-29 (PR #55). No migration.
 - [ ] Not done: size limits in the database itself, for rows written around the API
 
 ### Batch 4: Update the grocery list in place
-Branch `feature/grocery-sync`. Migration 024, applied before merging.
+Merged 2026-12-29 (PR #56). Migration 024 applied.
 - [x] Docs, migration and its test
 - [x] Updating keeps ticks, stores, names and skipped items; staples keep their own amount
 - [x] "Update list" on both pages when recipes or servings changed; an empty plan can be applied
 - [x] A recipe can be planned once per week
 - [x] Fresh, dried and ground kept apart; "+ some"; fractions
 - [x] Fresh backup before the migration
-- [ ] USER: apply migration 024, then check one real week on two phones
+- [ ] USER: check one real week on two phones
+
+### Batch 5: Shop mode in the store
+Branch `feature/shop-mode`. No migration.
+- [x] Screen stays on in Shop mode
+- [x] Checked items collapse at the end of their section
+- [x] Larger rows; real checkbox labels
+- [x] Bottom bar: quick add, progress, Copy to Notes, Back to Edit
+- [ ] USER: try it on both phones
+- [ ] Not done: keeping a copy of the list for opening the app with no connection
 
 ### Later batches
-- [ ] Batches 5 to 10: shopping mode, week handling, imports, performance, nutrition depth, cook mode
+- [ ] Batches 6 to 10: week handling, imports, performance, nutrition depth, cook mode
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
 Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).

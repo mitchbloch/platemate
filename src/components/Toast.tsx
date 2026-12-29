@@ -25,10 +25,11 @@ export function useToast() {
   return { toasts, showToast };
 }
 
-export function ToastContainer({ toasts }: { toasts: ToastMessage[] }) {
+/** `raised`: leaves room for a bar at the bottom of the page. */
+export function ToastContainer({ toasts, raised = false }: { toasts: ToastMessage[]; raised?: boolean }) {
   return (
     // bottom-24 clears the mobile tab bar
-    <div aria-live="polite" className="pointer-events-none fixed bottom-24 right-4 z-50 flex flex-col gap-2 sm:bottom-4">
+    <div aria-live="polite" className={`pointer-events-none fixed right-4 z-50 flex flex-col gap-2 ${raised ? "bottom-52 sm:bottom-36" : "bottom-24 sm:bottom-4"}`}>
       {toasts.map((toast) => (
         <div
           key={toast.id}

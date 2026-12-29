@@ -44,6 +44,11 @@ This is decision support, not medical advice. Every number is an estimate.
 - **In-store UX**: Couple currently uses shared iCloud Note. Platemate generates the smart list, they paste into Notes. Transition path: PWA with real-time shared checking (Phase 5 for installability).
 - **Real-time**: Supabase realtime subscriptions for shared item checking between both users.
 - **Edit/Shop modes**: Two distinct modes — Edit (Sunday planning: dismiss items, change stores, add/remove) and Shop (in-store: checkboxes, copy to Notes). Solves checkbox ambiguity.
+- **Shop mode in the store**:
+  - The screen stays on while the list is open, where the phone allows it (installed iPhone apps need iOS 18.4).
+  - A ticked item moves into a collapsed "Checked (n)" at the end of its section, 1.5 seconds after the last tick, so rows never shift under a finger that is still tapping. Opening "Checked" and unticking brings it back the same way.
+  - Rows show the name and amount only: anything not from Trader Joe's is under its store's heading.
+  - A bar stays above the tab bar: add an item by name (goes to Other, Trader Joe's), progress ("12 of 30"), Copy to Notes, Back to Edit. Adding needs a connection; if it fails, the name stays in the field.
 - **Pantry staples**: Persistent auto-exclude list for items always at home (salt, olive oil). Auto-dismissed on generation, restorable per-week when you run out. Applied when an item first appears on a list; a later restore or per-week dismiss is kept.
 
 ## Phase 5: USDA Nutrition — Design Decisions
