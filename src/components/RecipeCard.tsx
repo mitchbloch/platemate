@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Recipe } from "@/lib/types";
 import { CUISINE_LABELS, DIETARY_FLAG_LABELS } from "@/lib/types";
+import AverageRating from "./AverageRating";
 import NutritionBadge from "./NutritionBadge";
 
-export default function RecipeCard({ recipe }: { recipe: Recipe }) {
+export default function RecipeCard({ recipe, averageRating }: { recipe: Recipe; averageRating?: number }) {
   const totalTime = recipe.totalTimeMinutes ?? 0;
 
   return (
@@ -16,6 +17,7 @@ export default function RecipeCard({ recipe }: { recipe: Recipe }) {
       </h3>
 
       <div className="mb-3 flex flex-wrap gap-1.5 text-xs text-text-muted">
+        <AverageRating average={averageRating} />
         {recipe.cuisine && (
           <span className="rounded-md bg-accent-light px-1.5 py-0.5 text-accent">
             {CUISINE_LABELS[recipe.cuisine]}

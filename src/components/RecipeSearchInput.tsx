@@ -6,12 +6,15 @@ export default function RecipeSearchInput({
   onChange,
   resultCount,
   totalCount,
+  filtered = false,
   autoFocus = false,
 }: {
   value: string;
   onChange: (next: string) => void;
   resultCount: number;
   totalCount: number;
+  /** Something other than the search text is narrowing the results. */
+  filtered?: boolean;
   autoFocus?: boolean;
 }) {
   return (
@@ -40,7 +43,7 @@ export default function RecipeSearchInput({
         className="min-h-11 w-full rounded-xl border border-border bg-surface pl-9 pr-24 text-text placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
       />
       <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-text-muted" aria-live="polite">
-        {value ? `${resultCount} of ${totalCount}` : `${totalCount} recipes`}
+        {value || filtered ? `${resultCount} of ${totalCount}` : `${totalCount} recipes`}
       </div>
       {value && (
         <button

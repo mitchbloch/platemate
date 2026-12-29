@@ -2,6 +2,7 @@ import Nav from "@/components/Nav";
 import Link from "next/link";
 import { Suspense } from "react";
 import { listRecipes } from "@/lib/recipes";
+import { getRatingAverages } from "@/lib/recipeRatings";
 import RecipeLibrary from "@/components/RecipeLibrary";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function RecipesPage() {
   // DAL converts rows and scopes to the active household; errors surface
   // through recipes/error.tsx
-  const recipes = await listRecipes();
+  const [recipes, ratings] = await Promise.all([listRecipes(), getRatingAverages()]);
 
   return (
     <>
@@ -38,7 +39,7 @@ export default async function RecipesPage() {
         ) : (
           // useSearchParams needs a Suspense boundary
           <Suspense>
-            <RecipeLibrary recipes={recipes} />
+            <RecipeLibrary recipes={recipes} ratings={ratings} />
           </Suspense>
         )}
       </main>

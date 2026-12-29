@@ -26,7 +26,7 @@ const recipes = [recipe("r1", "Chicken Tacos", { cuisine: "mexican" }), recipe("
 
 function renderPlanner() {
   return render(
-    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} />,
+    <WeeklyPlanner initialRecipes={recipes} initialPlan={null} initialMeals={[]} initialWeekStart="2026-09-13" currentWeekStart="2026-09-13" lastCookedDates={{}} ratings={{ r2: 4 }} />,
   );
 }
 
@@ -71,5 +71,16 @@ describe("WeeklyPlanner picker", () => {
     window.history.replaceState(null, "", "/plan?add=1&cuisine=martian");
     renderPlanner();
     expect(screen.getByLabelText("Filter by cuisine")).toHaveValue("all");
+  });
+
+  it("filters the picker by rating and shows the average", async () => {
+    const user = userEvent.setup();
+    renderPlanner();
+    await user.click(screen.getByRole("button", { name: "Pick some meals for the week" }));
+    await user.selectOptions(screen.getByLabelText("Filter by rating"), "4+ stars");
+    expect(screen.queryByRole("link", { name: /Chicken Tacos/ })).toBeNull();
+    const link = screen.getByRole("link", { name: /Lentil Soup/ });
+    expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("from")).toBe("/plan?add=1&rating=4");
+    expect(screen.getByText("Rated 4 out of 5")).toBeInTheDocument();
   });
 });

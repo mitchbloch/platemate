@@ -7,6 +7,8 @@ import RecipeEditor, { toEditableRecipe, fromEditableRecipe, type EditableRecipe
 import type { Recipe, RecipeShare } from "@/lib/types";
 import ShareRecipeButton from "./ShareRecipeButton";
 import RecipeContent from "./RecipeContent";
+import RecipeRating from "./RecipeRating";
+import type { RecipeRatings } from "@/lib/ratings";
 
 const secondaryButton =
   "inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm text-text-secondary transition-colors hover:bg-border-light";
@@ -15,10 +17,12 @@ export default function RecipeDetail({
   recipe,
   back = { href: "/recipes", label: "Back to recipes" },
   share = null,
+  ratings,
 }: {
   recipe: Recipe;
   back?: { href: string; label: string };
   share?: RecipeShare | null;
+  ratings: RecipeRatings;
 }) {
   // The page keys this component on recipe.updatedAt, so after a save +
   // router.refresh() it remounts with the fresh row — no stale local copy.
@@ -138,6 +142,7 @@ export default function RecipeDetail({
         </div>
       </div>
 
+      <RecipeRating recipeId={recipe.id} ratings={ratings} />
       <RecipeContent recipe={recipe} />
     </div>
   );
