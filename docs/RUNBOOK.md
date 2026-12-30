@@ -28,12 +28,19 @@ These live outside `schema.sql`, so a new Supabase project also needs:
 ## Account emails
 Supabase's built-in email service only sends to members of the project's Supabase team, two an hour. Password resets for anyone else need a custom SMTP server (Authentication → Emails → SMTP Settings).
 
-The app needs its own link in the "Reset password" template (Authentication → Emails → Templates), because the default one only works in the browser that asked for it:
+The app needs its own link in the "Reset password" template (Authentication → Emails → Templates), because the default one only works in the browser that asked for it. Subject: "Reset your Platemate password". If the site address or the link expiry (Providers → Email) changes, change the wording too:
 
 ```html
-<h2>Set a new password</h2>
-<p><a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}">Set a new password for Platemate</a></p>
-<p>If you didn't ask for this, you can ignore this email.</p>
+<div style="background:#f9f6f1;padding:32px 16px;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#2d2520;">
+  <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e8e0d6;border-radius:12px;padding:32px;">
+    <p style="margin:0 0 24px;font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#b8462b;">Platemate</p>
+    <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;">Reset your password</h1>
+    <p style="margin:0 0 24px;font-size:16px;line-height:1.5;">We received a request to reset the password for your Platemate account, <strong>{{ .Email }}</strong>.</p>
+    <p style="margin:0 0 24px;"><a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}" style="display:inline-block;background:#b8462b;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;padding:12px 24px;border-radius:8px;">Reset password</a></p>
+    <p style="margin:0 0 24px;font-size:14px;line-height:1.5;color:#6b5f55;">The button opens platemate-psi.vercel.app. It works once and expires in 1 hour.</p>
+    <p style="margin:0;padding-top:20px;border-top:1px solid #e8e0d6;font-size:14px;line-height:1.5;color:#6b5f55;"><strong>Didn't ask for this?</strong> You can ignore this email. Your password won't change. We'll never ask for your password by email.</p>
+  </div>
+</div>
 ```
 
 The Site URL (Authentication → URL Configuration) must be the live site, without a slash at the end.
