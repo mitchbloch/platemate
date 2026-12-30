@@ -116,6 +116,8 @@ Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
 - **A week that can't be loaded says so**, with Retry. It never looks like an empty week.
 - **Adding a meal shows at once** and is taken back, with a message, if it can't be saved. A failed removal puts the meal back where it was. A result that arrives after moving to another week never changes the week on screen.
 - **Two people editing one recipe**: saving over a version you haven't seen is stopped. Your edits stay on screen, and you choose: see theirs, or save yours anyway.
+- **Sections in store order**: a household puts its grocery sections in the order it walks the store, from the grocery list or Settings. The list, Shop mode and the Notes export follow. The sections themselves are fixed (Protein, Produce, Dairy, Pantry, Frozen, Other); only admins can change the order, like other household settings.
+- **Readable for everyone**: text has a contrast of at least 4.5:1, the page can be zoomed, pop-ups and menus work from a keyboard, and the phone's "reduce motion" setting is followed.
 - **Cook mode**: the recipe page with only what you need at the stove, in larger type. The screen stays on, and ingredients and steps can be ticked off. Ticks last until you leave the page and aren't shared with a partner.
 - **Cooked today** records the date, for suggestions and for Plan's weekly question. That question ("Did you cook these?") covers only the meals with nothing recorded during that week.
 - **Add to plan from a recipe** uses the week Plan opens on, and the button names it.

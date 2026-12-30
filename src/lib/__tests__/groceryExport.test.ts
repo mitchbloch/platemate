@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { GROCERY_CATEGORY_ORDER } from "../categoryMap";
 import { formatForClipboard } from "../groceryExport";
 import type { GroceryListItem } from "../types";
 
@@ -36,7 +37,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Almond milk", category: "dairy" }),
     ];
 
-    const result = formatForClipboard(items);
+    const result = formatForClipboard(items, GROCERY_CATEGORY_ORDER);
 
     expect(result).toBe(
       `Protein\n- [ ] Chicken breast x2\n\nProduce\n- [ ] Bell peppers x2\n- [ ] Garlic\n\nDairy\n- [ ] Almond milk\n\nPantry\n- [ ] Rice`,
@@ -50,7 +51,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Gochujang", category: "condiment", store: "hmart" }),
     ];
 
-    const result = formatForClipboard(items);
+    const result = formatForClipboard(items, GROCERY_CATEGORY_ORDER);
 
     expect(result).toContain("Protein\n- [ ] Chicken");
     expect(result).toContain("Target\n- [ ] Rice cakes");
@@ -64,13 +65,24 @@ describe("formatForClipboard", () => {
     expect(targetIdx).toBeLessThan(hmartIdx);
   });
 
+  it("follows the household's section order, and the order of items on screen", () => {
+    const items = [
+      makeItem({ name: "Peas", category: "frozen", sortOrder: 2 }),
+      makeItem({ name: "Kale", category: "produce" }),
+      makeItem({ name: "Berries", category: "frozen", sortOrder: 1 }),
+    ];
+    expect(formatForClipboard(items, ["Frozen", "Other", "Produce", "Protein", "Dairy", "Pantry"])).toBe(
+      "Frozen\n- [ ] Berries\n- [ ] Peas\n\nProduce\n- [ ] Kale",
+    );
+  });
+
   it("excludes checked items", () => {
     const items = [
       makeItem({ name: "Chicken", category: "meat", checked: false }),
       makeItem({ name: "Rice", category: "grain", checked: true }),
     ];
 
-    const result = formatForClipboard(items);
+    const result = formatForClipboard(items, GROCERY_CATEGORY_ORDER);
 
     expect(result).toContain("Chicken");
     expect(result).not.toContain("Rice");
@@ -81,7 +93,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Chicken", category: "meat", checked: true }),
     ];
 
-    expect(formatForClipboard(items)).toBe("All items checked off!");
+    expect(formatForClipboard(items, GROCERY_CATEGORY_ORDER)).toBe("All items checked off!");
   });
 
   it("formats quantities correctly", () => {
@@ -93,7 +105,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Yogurt", category: "dairy", quantity: 1, unit: null }),
     ];
 
-    const result = formatForClipboard(items);
+    const result = formatForClipboard(items, GROCERY_CATEGORY_ORDER);
 
     expect(result).toContain("- [ ] Butter 1 tbsp");
     expect(result).toContain("- [ ] Milk 2 cup");
@@ -111,7 +123,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Batteries", store: "other", category: "other" }),
     ];
 
-    const result = formatForClipboard(items);
+    const result = formatForClipboard(items, GROCERY_CATEGORY_ORDER);
 
     expect(result).toContain("Costco");
     expect(result).toContain("- [ ] Rotisserie chicken");
@@ -127,7 +139,7 @@ describe("formatForClipboard", () => {
       makeItem({ name: "Rice", quantity: 0.333, unit: "cup" }),
       makeItem({ name: "Salt", quantity: 1, unit: "tsp", plusSome: true }),
       makeItem({ name: "Pesto", unit: "jar" }),
-    ]);
+    ], GROCERY_CATEGORY_ORDER);
     expect(result).toContain("- [ ] Eggs x15");
     expect(result).toContain("- [ ] Rice 1/3 cup");
     expect(result).toContain("- [ ] Salt 1 tsp + some");
@@ -135,6 +147,6 @@ describe("formatForClipboard", () => {
   });
 
   it("handles empty list", () => {
-    expect(formatForClipboard([])).toBe("All items checked off!");
+    expect(formatForClipboard([], GROCERY_CATEGORY_ORDER)).toBe("All items checked off!");
   });
 });

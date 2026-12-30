@@ -10,6 +10,7 @@ vi.mock("@/hooks/useGroceryRealtime", () => ({
 }));
 
 import GroceryListView from "../GroceryListView";
+import { GROCERY_CATEGORY_ORDER } from "@/lib/categoryMap";
 
 const WEEK = "2026-09-13";
 const list = (over: Partial<GroceryList> = {}): GroceryList => ({
@@ -28,7 +29,7 @@ const updateButton = () => screen.queryByRole("button", { name: "Update list" })
 
 async function open(items: GroceryListItem[], over: Partial<GroceryList> = {}) {
   render(
-    <GroceryListView initialList={list(over)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={listPlan}
+    <GroceryListView householdId="h" initialSectionOrder={GROCERY_CATEGORY_ORDER} initialList={list(over)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={listPlan}
       initialPantryItems={[]} initialPinnedItems={[]} initialFrequentItems={[]} />,
   );
   await act(async () => {}); // the first check of the plan
@@ -114,8 +115,8 @@ describe("updating the list from the plan", () => {
 it("shows a staple's total, but edits only its own amount", async () => {
   await open([item("e", "Eggs", { isManual: true, quantity: 12, recipeQuantity: 3, recipeIds: ["soup"] })]);
   expect(screen.getByText("x15")).toBeInTheDocument();
-  await userEvent.click(screen.getByTitle("Actions"));
-  await userEvent.click(screen.getByRole("button", { name: "Edit item" }));
+  await userEvent.click(screen.getByRole("button", { name: "Actions for Eggs" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Edit item" }));
   expect(screen.getByPlaceholderText("Qty")).toHaveValue(12);
   expect(screen.getByText("Your own amount. Recipes add x3.")).toBeInTheDocument();
 });

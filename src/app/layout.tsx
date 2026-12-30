@@ -21,7 +21,6 @@ export const viewport: Viewport = {
   themeColor: "#B8462B",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
 };
 
@@ -60,8 +59,7 @@ export default function RootLayout({
       <body
         className={`${dmSans.variable} ${fraunces.variable} font-sans antialiased`}
       >
-        {/* pb-20 gives clearance for the fixed mobile bottom tab bar (incl. safe-area inset) */}
-        <div className="page-root pb-20 sm:pb-0">{children}</div>
+        <div className="page-root">{children}</div>
         <OnboardingWrapper />
         <ResumeRefresh />
         <PendingGroceryChanges />

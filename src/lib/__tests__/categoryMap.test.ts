@@ -4,8 +4,6 @@ import {
   INGREDIENT_TO_GROCERY_CATEGORY,
   GROCERY_CATEGORY_LABELS,
   GROCERY_CATEGORY_ORDER,
-  DEFAULT_GROCERY_CATEGORIES,
-  getCategoryMap,
 } from "../categoryMap";
 import type { IngredientCategory } from "../types";
 
@@ -56,8 +54,8 @@ describe("INGREDIENT_TO_GROCERY_CATEGORY", () => {
     }
   });
 
-  it("maps frozen and other to Other", () => {
-    expect(INGREDIENT_TO_GROCERY_CATEGORY["frozen"]).toBe("Other");
+  it("keeps frozen apart from other", () => {
+    expect(INGREDIENT_TO_GROCERY_CATEGORY["frozen"]).toBe("Frozen");
     expect(INGREDIENT_TO_GROCERY_CATEGORY["other"]).toBe("Other");
   });
 });
@@ -69,6 +67,7 @@ describe("GROCERY_CATEGORY_LABELS", () => {
       Produce: "Produce",
       Dairy: "Dairy",
       Pantry: "Pantry",
+      Frozen: "Frozen",
       Other: "Other",
     };
     expect(GROCERY_CATEGORY_LABELS).toEqual(expected);
@@ -76,42 +75,15 @@ describe("GROCERY_CATEGORY_LABELS", () => {
 });
 
 describe("GROCERY_CATEGORY_ORDER", () => {
-  it("contains all 5 display categories in the right order", () => {
+  it("contains all 6 display categories in the right order", () => {
     expect(GROCERY_CATEGORY_ORDER).toEqual([
       "Protein",
       "Produce",
       "Dairy",
       "Pantry",
+      "Frozen",
       "Other",
     ]);
-  });
-});
-
-describe("getCategoryMap", () => {
-  it("builds a map from default categories", () => {
-    const { categoryMap, categoryOrder, categoryLabels } = getCategoryMap(DEFAULT_GROCERY_CATEGORIES);
-
-    expect(categoryMap["meat"]).toBe("Protein");
-    expect(categoryMap["seafood"]).toBe("Protein");
-    expect(categoryMap["produce"]).toBe("Produce");
-    expect(categoryMap["dairy"]).toBe("Dairy");
-    expect(categoryMap["grain"]).toBe("Pantry");
-    expect(categoryMap["frozen"]).toBe("Other");
-
-    expect(categoryOrder).toEqual(["Protein", "Produce", "Dairy", "Pantry", "Other"]);
-    expect(categoryLabels["Protein"]).toBe("Protein");
-  });
-
-  it("fills in missing ingredient categories with fallback", () => {
-    const custom = [
-      { name: "Fresh", ingredientTypes: ["produce" as IngredientCategory] },
-    ];
-    const { categoryMap } = getCategoryMap(custom);
-
-    expect(categoryMap["produce"]).toBe("Fresh");
-    // All others should fall back to the last category
-    expect(categoryMap["meat"]).toBe("Fresh");
-    expect(categoryMap["dairy"]).toBe("Fresh");
   });
 });
 
@@ -122,7 +94,7 @@ describe("categoryToDb", () => {
   // category via INGREDIENT_TO_GROCERY_CATEGORY; otherwise edits/adds all
   // collapse to "Other".
   it.each([
-    ["Protein", "Produce", "Dairy", "Pantry", "Other"] as const,
+    ["Protein", "Produce", "Dairy", "Pantry", "Frozen", "Other"] as const,
   ].flat())("%s round-trips to the same display category", (label) => {
     const db = categoryToDb(label);
     expect(INGREDIENT_TO_GROCERY_CATEGORY[db]).toBe(label);

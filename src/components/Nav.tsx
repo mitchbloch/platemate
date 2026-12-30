@@ -101,7 +101,7 @@ export default function Nav({ docked = false }: { docked?: boolean }) {
                 onClick={() => setTapped({ href, from: pathname })}
                 className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   isActive(href)
-                    ? "bg-primary-light text-primary"
+                    ? "bg-primary-light text-primary-dark"
                     : "text-text-secondary hover:bg-border-light hover:text-text"
                 }`}
               >
@@ -126,7 +126,7 @@ export default function Nav({ docked = false }: { docked?: boolean }) {
       <nav
         aria-label="Tabs"
         className={`border-t border-border bg-surface sm:hidden ${
-          docked ? "order-last shrink-0" : "fixed bottom-0 left-0 right-0 z-50"
+          docked ? "order-last shrink-0" : "fixed-tab-bar fixed bottom-0 left-0 right-0 z-50"
         }`}
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >

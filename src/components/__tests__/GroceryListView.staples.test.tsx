@@ -10,6 +10,7 @@ vi.mock("@/hooks/useGroceryRealtime", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 import GroceryListView from "../GroceryListView";
+import { GROCERY_CATEGORY_ORDER } from "@/lib/categoryMap";
 
 const list: GroceryList = { id: "list1", householdId: "h", weekStart: "2026-09-13", mealPlanId: null, status: "edit", completedAt: null, builtFrom: null, createdAt: "", updatedAt: "" };
 
@@ -23,7 +24,7 @@ const calls: Array<{ url: string; method: string; body: Record<string, unknown> 
 
 function renderView(items: GroceryListItem[], pinned: PinnedGroceryItem[]) {
   return render(
-    <GroceryListView
+    <GroceryListView householdId="h" initialSectionOrder={GROCERY_CATEGORY_ORDER}
       initialList={list}
       initialItems={items}
       initialWeekStart="2026-09-13" currentWeekStart="2026-09-13"

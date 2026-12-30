@@ -9,6 +9,7 @@ vi.mock("@/hooks/useGroceryRealtime", () => ({
 }));
 
 import GroceryListView from "../GroceryListView";
+import { GROCERY_CATEGORY_ORDER } from "@/lib/categoryMap";
 
 const WEEK = "2026-09-13";
 function list(status: GroceryList["status"]): GroceryList {
@@ -19,7 +20,7 @@ function item(id: string, name: string): GroceryListItem {
 }
 function renderView(status: GroceryList["status"], items: GroceryListItem[]) {
   return render(
-    <GroceryListView initialList={list(status)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
+    <GroceryListView householdId="h" initialSectionOrder={GROCERY_CATEGORY_ORDER} initialList={list(status)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
       initialPantryItems={[]} initialPinnedItems={[]} initialFrequentItems={[]} />,
   );
 }

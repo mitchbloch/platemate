@@ -29,7 +29,7 @@ function FirstSteps() {
         {FIRST_STEPS.map(({ href, title, text }, i) => (
           <li key={href}>
             <Link href={href} className={`${card} card-hover flex items-center gap-4`}>
-              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-light font-semibold text-primary">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-light font-semibold text-primary-dark">
                 {i + 1}
               </span>
               <span>

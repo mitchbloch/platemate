@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { useClickOutside } from "@/hooks/useClickOutside";
 import { useGroceryQueue } from "@/hooks/useGroceryQueue";
 import { useGroceryRealtime } from "@/hooks/useGroceryRealtime";
 import { useListPlan } from "@/hooks/useListPlan";
@@ -10,8 +9,9 @@ import { useWakeLock } from "@/hooks/useWakeLock";
 import { apiFetch } from "@/lib/apiFetch";
 import { upsertItem, withChange, type SyncField } from "@/lib/grocerySync";
 import type { GroceryList, GroceryListItem, GroceryListStatus, GroceryListWithItems, GroceryDisplayCategory, IngredientCategory, PantryItem, PinnedGroceryItem, StoreName } from "@/lib/types";
-import { INGREDIENT_TO_GROCERY_CATEGORY, GROCERY_CATEGORY_LABELS, GROCERY_CATEGORY_ORDER, toGroceryDisplayCategory } from "@/lib/categoryMap";
-import { NON_TJ_STORES, STORE_LABELS } from "@/lib/types";
+import { categoryToDb, GROCERY_CATEGORY_LABELS, toGroceryDisplayCategory } from "@/lib/categoryMap";
+import { groupItems, sectionOf, toStoredSections } from "@/lib/grocerySections";
+import { STORE_LABELS } from "@/lib/types";
 import { formatItemAmount } from "@/lib/groceryAmount";
 import { formatForClipboard } from "@/lib/groceryExport";
 import { isBuilt, isListOutdated, type ListPlan } from "@/lib/listPlan";
@@ -19,24 +19,11 @@ import { formatWeekLabel, rememberWeek, shiftWeek } from "@/lib/weekDates";
 import { findStapleListItem, indexStaples, stapleForItem } from "@/lib/weeklyStaples";
 import { useToast, ToastContainer } from "@/components/Toast";
 import CompletionModal from "@/components/CompletionModal";
+import Menu, { MenuItem, MoreIcon } from "@/components/Menu";
+import SectionOrder from "@/components/SectionOrder";
 import ShopBar from "@/components/ShopBar";
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  verticalListSortingStrategy,
-  useSortable,
-  arrayMove,
-} from "@dnd-kit/sortable";
-import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
-import { CSS } from "@dnd-kit/utilities";
+import { SortableGroup, SortableRow } from "@/components/Sortable";
+import { arrayMove } from "@dnd-kit/sortable";
 
 interface FrequentItem {
   name: string;
@@ -46,6 +33,8 @@ interface FrequentItem {
 }
 
 interface GroceryListViewProps {
+  householdId: string;
+  initialSectionOrder: GroceryDisplayCategory[];
   initialList: GroceryList | null;
   initialItems: GroceryListItem[];
   initialWeekStart: string;
@@ -62,18 +51,13 @@ const EDIT_TIMEOUT_MS = 20_000;
 /** Generating reads every planned recipe, so it can outlast the usual limit. */
 const GENERATE_TIMEOUT_MS = 60_000;
 
-/** Map IngredientCategory to GroceryDisplayCategory */
-function toDisplayCategory(category: IngredientCategory): GroceryDisplayCategory {
-  return INGREDIENT_TO_GROCERY_CATEGORY[category] ?? "Other";
-}
-
 /** Store badge color classes */
 function storeBadgeClasses(store: StoreName): string {
   switch (store) {
     case "trader-joes": return "bg-border-light text-text-muted";
     case "target": return "bg-danger-light text-danger";
     case "whole-foods": return "bg-accent-light text-accent";
-    case "hmart": return "bg-primary-light text-primary";
+    case "hmart": return "bg-primary-light text-primary-dark";
     case "costco": return "bg-blue-100 text-blue-700";
     case "other": return "bg-gold-light text-gold";
   }
@@ -81,6 +65,8 @@ function storeBadgeClasses(store: StoreName): string {
 
 
 export default function GroceryListView({
+  householdId,
+  initialSectionOrder,
   initialList,
   initialItems,
   initialWeekStart,
@@ -114,7 +100,10 @@ export default function GroceryListView({
   const [frequentItems, setFrequentItems] = useState<FrequentItem[]>(initialFrequentItems);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingStapleId, setEditingStapleId] = useState<string | null>(null);
-  const [closeKey, setCloseKey] = useState(0);
+  const [sectionOrder, setSectionOrder] = useState(initialSectionOrder);
+  const [orderingSections, setOrderingSections] = useState(false);
+  const savedOrder = useRef(initialSectionOrder);
+  const orderSave = useRef(Promise.resolve());
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [pantryBanner, setPantryBanner] = useState<GroceryListItem[]>([]);
   // Ticked items that need another amount since the last update
@@ -174,25 +163,7 @@ export default function GroceryListView({
   const activeItems = items.filter((i) => !i.dismissed);
   const dismissedItems = items.filter((i) => i.dismissed);
 
-  // Group active items by display category (TJ's items)
-  const tjItems = activeItems.filter((i) => i.store === "trader-joes");
-  const nonTjItems = activeItems.filter((i) => i.store !== "trader-joes");
-
-  const groupedByCategory = GROCERY_CATEGORY_ORDER.map((cat) => ({
-    category: cat,
-    label: GROCERY_CATEGORY_LABELS[cat],
-    items: tjItems
-      .filter((i) => toDisplayCategory(i.category) === cat)
-      .sort((a, b) => a.sortOrder - b.sortOrder),
-  })).filter((g) => g.items.length > 0);
-
-  const groupedByStore = NON_TJ_STORES.map((store) => ({
-    store,
-    label: STORE_LABELS[store],
-    items: nonTjItems
-      .filter((i) => i.store === store)
-      .sort((a, b) => a.sortOrder - b.sortOrder),
-  })).filter((g) => g.items.length > 0);
+  const { sections, stores } = groupItems(activeItems, sectionOrder);
 
   // Pantry name set for checking if a dismissed item is a pantry staple
   const pantryNameSet = new Set(pantryItems.map((p) => p.name.toLowerCase().trim()));
@@ -207,11 +178,6 @@ export default function GroceryListView({
   const otherDismissedItems = dismissedItems.filter((i) =>
     !pantryNameSet.has(i.name.toLowerCase().trim()),
   );
-
-  // ── Close dropdowns on mode/week change ──
-  function bumpCloseKey() {
-    setCloseKey((k) => k + 1);
-  }
 
   // ── Data Fetching ──
 
@@ -262,7 +228,6 @@ export default function GroceryListView({
     setPantryExpanded(false);
     setPantryBanner([]);
     setAddingItem(null);
-    bumpCloseKey();
     await fetchWeekData(newWeek);
   }
 
@@ -272,7 +237,6 @@ export default function GroceryListView({
     setPantryExpanded(false);
     setPantryBanner([]);
     setAddingItem(null);
-    bumpCloseKey();
     await fetchWeekData(currentWeekStart);
   }
 
@@ -297,7 +261,6 @@ export default function GroceryListView({
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setMode(newMode);
     setAddingItem(null);
-    bumpCloseKey();
     // The switch still works on this phone if saving it fails
     if (!(await saveStatus(newMode))) showToast("Couldn't save the mode. It's only set on this device.");
   }
@@ -348,7 +311,6 @@ export default function GroceryListView({
     setItems(queue.mergeSnapshot(data.items, requestedAt));
     const { builtFrom } = data.list;
     setListPlan({ builtFrom, planned: builtFrom ?? {}, completed: false });
-    bumpCloseKey();
     setChangedTicked(
       data.items.flatMap((i) => {
         const [before, now] = [ticked.get(i.id), formatItemAmount(i)];
@@ -417,7 +379,7 @@ export default function GroceryListView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: item.name,
-          category: toDisplayCategory(item.category),
+          category: sectionOf(item.category),
           store: item.store,
           quantity: item.quantity,
           unit: item.unit,
@@ -651,21 +613,9 @@ export default function GroceryListView({
     updates: { name: string; quantity: number | null; unit: string | null; category: string; store: StoreName },
   ) {
     const oldItem = { ...item };
-    // Map display category to ingredient category for optimistic update.
-    // Keys are lowercased for case-insensitive lookup so the capitalized
-    // labels from GROCERY_CATEGORY_LABELS round-trip correctly.
-    const DISPLAY_TO_INGREDIENT: Record<string, IngredientCategory> = {
-      protein: "meat",
-      produce: "produce",
-      dairy: "dairy",
-      pantry: "grain",
-      snacks: "other",
-      other: "other",
-    };
-    const dbCategory = DISPLAY_TO_INGREDIENT[updates.category.toLowerCase()] ?? "other";
     // Optimistic update with typed category
     setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, ...updates, category: dbCategory } : i)),
+      prev.map((i) => (i.id === item.id ? { ...i, ...updates, category: categoryToDb(updates.category) } : i)),
     );
     setEditingItemId(null);
 
@@ -714,10 +664,27 @@ export default function GroceryListView({
     }
   }
 
+  /** One save at a time, so the last order chosen is the one that stays. */
+  function changeSectionOrder(order: GroceryDisplayCategory[]) {
+    setSectionOrder(order);
+    orderSave.current = orderSave.current.then(async () => {
+      const { ok, error } = await apiFetch(`/api/households/${householdId}/preferences`, {
+        method: "PATCH",
+        body: { groceryCategories: toStoredSections(order) },
+      });
+      if (ok) {
+        savedOrder.current = order;
+      } else {
+        setSectionOrder(savedOrder.current);
+        showToast(`Couldn't save the section order. ${error}.`);
+      }
+    });
+  }
+
   // ── Copy to Clipboard (Shop mode) ──
 
   async function copyToClipboard() {
-    const text = formatForClipboard(items);
+    const text = formatForClipboard(items, sectionOrder);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -735,7 +702,7 @@ export default function GroceryListView({
         onSubmit={(e) => {
           e.preventDefault();
           if (defaultCategory && newItemCategory === "Other") {
-            setNewItemCategory(toDisplayCategory(defaultCategory));
+            setNewItemCategory(sectionOf(defaultCategory));
           }
           addItem();
         }}
@@ -829,7 +796,6 @@ export default function GroceryListView({
         mode={mode}
         isPinned={stapleForItem(stapleIndex, item) !== undefined}
         isCompleted={!!isCompleted}
-        closeKey={closeKey}
         onToggle={() => toggleCheck(item)}
         onDismiss={() => dismissItem(item)}
         onMarkPantry={() => markAsPantryStaple(item)}
@@ -852,13 +818,13 @@ export default function GroceryListView({
     const left = groupItems.filter((i) => !isDone(i));
     return (
       <>
-        <SortableItemGroup items={left} enabled={sortable} onReorder={handleReorder}>
+        <SortableGroup ids={left.map((i) => i.id)} enabled={sortable} onMove={(from, to) => handleReorder(left, from, to)}>
           {left.map((item) => (
-            <SortableItemWrapper key={item.id} id={item.id} enabled={sortable}>
+            <SortableRow key={item.id} id={item.id} name={item.name} enabled={sortable}>
               {renderRow(item)}
-            </SortableItemWrapper>
+            </SortableRow>
           ))}
-        </SortableItemGroup>
+        </SortableGroup>
         {done.length > 0 && (
           <details key={list?.id} className="group">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm text-text-muted transition-colors hover:bg-border-light [&::-webkit-details-marker]:hidden">
@@ -1070,24 +1036,55 @@ export default function GroceryListView({
                 </div>
               )}
 
-              {/* TJ's items grouped by category */}
-              {groupedByCategory.map((group) => (
-                <div key={group.category}>
+              {mode === "edit" && !isCompleted && sections.length > 0 && (
+                orderingSections ? (
+                  <section aria-labelledby="section-order" className="rounded-2xl border border-border bg-surface p-4 shadow-warm">
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <h2 id="section-order" className="font-display text-sm font-semibold text-text">Section order</h2>
+                      <button
+                        type="button"
+                        onClick={() => setOrderingSections(false)}
+                        className="min-h-11 rounded-lg border border-border px-4 text-sm text-text-secondary transition-colors hover:bg-border-light"
+                      >
+                        Done
+                      </button>
+                    </div>
+                    <p className="mb-3 text-sm text-text-secondary">
+                      Drag the sections into the order you walk the store. Shop mode and the copied list follow it.
+                    </p>
+                    <SectionOrder order={sectionOrder} onChange={changeSectionOrder} />
+                  </section>
+                ) : (
+                  <div className="-mb-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setOrderingSections(true)}
+                      className="min-h-11 text-sm text-primary transition-colors hover:text-primary-dark"
+                    >
+                      Change section order
+                    </button>
+                  </div>
+                )
+              )}
+
+              {/* TJ's items grouped by section */}
+              {sections.map((group) => (
+                <div key={group.section}>
                   <h2 className="mb-2 text-sm font-medium text-text-muted">
-                    {group.label}
+                    {GROCERY_CATEGORY_LABELS[group.section]}
                   </h2>
                   {renderItems(group.items)}
                   {/* Inline add (edit mode only) */}
                   {mode === "edit" && !isCompleted && (
                     <>
-                      {addingItem === group.category ? (
+                      {addingItem === group.section ? (
                         renderAddItemForm(group.items[0]?.category ?? null)
                       ) : (
                         <button
                           onClick={() => {
-                            setAddingItem(group.category);
+                            setAddingItem(group.section);
                             setNewItemName("");
-                            setNewItemCategory(toDisplayCategory(group.items[0]?.category ?? "other"));
+                            setNewItemCategory(group.section);
                             setNewItemStore("trader-joes");
                             setNewItemIsWeekly(false);
                           }}
@@ -1124,10 +1121,10 @@ export default function GroceryListView({
               )}
 
               {/* Non-TJ's store sections */}
-              {groupedByStore.map((group) => (
+              {stores.map((group) => (
                 <div key={group.store} className="rounded-2xl border border-gold-light bg-gold-light/30 p-4">
                   <h2 className="mb-2 text-sm font-medium text-gold">
-                    {group.label}
+                    {STORE_LABELS[group.store]}
                   </h2>
                   {renderItems(group.items)}
                 </div>
@@ -1376,7 +1373,6 @@ function GroceryItemRow({
   mode,
   isPinned,
   isCompleted,
-  closeKey,
   onToggle,
   onDismiss,
   onMarkPantry,
@@ -1393,7 +1389,6 @@ function GroceryItemRow({
   mode: "edit" | "shop";
   isPinned: boolean;
   isCompleted: boolean;
-  closeKey: number;
   onToggle: () => void;
   onDismiss: () => void;
   onMarkPantry: () => void;
@@ -1406,23 +1401,7 @@ function GroceryItemRow({
   onSaveEdit: (updates: { name: string; quantity: number | null; unit: string | null; category: string; store: StoreName }) => void;
   onCancelEdit: () => void;
 }) {
-  const [showStoreMenu, setShowStoreMenu] = useState(false);
-  const [showActions, setShowActions] = useState(false);
-  const storeMenuRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
-  useClickOutside(storeMenuRef, () => setShowStoreMenu(false));
-  useClickOutside(actionsRef, () => setShowActions(false));
   const qty = formatItemAmount(item);
-
-  // Close menus when closeKey changes (mode switch, week nav, etc.) —
-  // sync during render per React's "storing info from previous renders"
-  // pattern, so the reset happens without an effect.
-  const [prevCloseKey, setPrevCloseKey] = useState(closeKey);
-  if (prevCloseKey !== closeKey) {
-    setPrevCloseKey(closeKey);
-    setShowStoreMenu(false);
-    setShowActions(false);
-  }
 
   // Completed: read-only view, no actions
   if (isCompleted) {
@@ -1467,7 +1446,7 @@ function GroceryItemRow({
           <span className={`shrink-0 text-sm font-semibold ${item.checked ? "text-text-muted" : "text-text"}`}>{qty}</span>
         )}
         {isPinned && (
-          <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-xs font-medium text-primary">
+          <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-xs font-medium text-primary-dark">
             weekly
           </span>
         )}
@@ -1485,7 +1464,7 @@ function GroceryItemRow({
           name: item.name,
           quantity: item.quantity,
           unit: item.unit,
-          category: toDisplayCategory(item.category),
+          category: sectionOf(item.category),
           store: item.store,
         }}
         note={item.recipeQuantity === null ? undefined : `Your own amount. Recipes add ${formatItemAmount({ ...item, quantity: null, unit: null })}.`}
@@ -1503,128 +1482,47 @@ function GroceryItemRow({
         <span className="shrink-0 text-xs font-medium text-text-secondary">{qty}</span>
       )}
       {isPinned && (
-        <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-[10px] font-medium text-primary">
+        <span className="shrink-0 rounded-md bg-primary-light px-1.5 py-0.5 text-[10px] font-medium text-primary-dark">
           weekly
         </span>
       )}
 
       {/* Store badge — always visible, clickable to change */}
-      <div className="relative" ref={storeMenuRef}>
-        <button
-          onClick={() => setShowStoreMenu(!showStoreMenu)}
-          className={`min-h-10 shrink-0 rounded-md px-2 text-[10px] font-medium transition-colors ${storeBadgeClasses(item.store)} hover:opacity-80`}
-          title="Change store"
-        >
-          {STORE_LABELS[item.store]}
-        </button>
-        {showStoreMenu && (
-          <div className="absolute right-0 top-full z-10 mt-1 rounded-xl border border-border bg-surface py-1 shadow-warm-lg">
-            {(["trader-joes", "target", "whole-foods", "hmart", "other"] as StoreName[]).map(
-              (store) => (
-                <button
-                  key={store}
-                  onClick={() => {
-                    onChangeStore(store);
-                    setShowStoreMenu(false);
-                  }}
-                  className={`block w-full px-3 py-1.5 text-left text-xs transition-colors hover:bg-border-light ${
-                    item.store === store
-                      ? "font-medium text-primary"
-                      : "text-text-secondary"
-                  }`}
-                >
-                  {STORE_LABELS[store]}
-                </button>
-              ),
-            )}
-          </div>
-        )}
-      </div>
+      <Menu
+        label={`Store for ${item.name}: ${STORE_LABELS[item.store]}`}
+        button={STORE_LABELS[item.store]}
+        buttonClassName={`min-h-10 shrink-0 rounded-md px-2 text-[10px] font-medium transition-colors ${storeBadgeClasses(item.store)} hover:opacity-80`}
+      >
+        {(["trader-joes", "target", "whole-foods", "hmart", "other"] as StoreName[]).map((store) => (
+          <MenuItem
+            key={store}
+            checked={item.store === store}
+            onSelect={() => onChangeStore(store)}
+            className={item.store === store ? "font-medium text-primary" : "text-text-secondary"}
+          >
+            {STORE_LABELS[store]}
+          </MenuItem>
+        ))}
+      </Menu>
 
-      {/* Actions menu — more visible */}
-      <div className="relative" ref={actionsRef}>
-        <button
-          onClick={() => setShowActions(!showActions)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-xs text-text-secondary transition-colors hover:bg-border-light hover:text-text"
-          title="Actions"
-        >
-          <MoreIcon />
-        </button>
-        {showActions && (
-          <div className="absolute right-0 top-full z-10 mt-1 min-w-[180px] rounded-xl border border-border bg-surface py-1 shadow-warm-lg">
-            <button
-              onClick={() => {
-                onStartEdit();
-                setShowActions(false);
-              }}
-              className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-text transition-colors hover:bg-border-light"
-            >
-              Edit item
-            </button>
-            {!isPinned && (
-              <button
-                onClick={() => {
-                  onDismiss();
-                  setShowActions(false);
-                }}
-                className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-text-secondary transition-colors hover:bg-border-light"
-              >
-                Have this already
-              </button>
-            )}
-            <button
-              onClick={() => {
-                onMarkPantry();
-                setShowActions(false);
-              }}
-              className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-text-secondary transition-colors hover:bg-border-light"
-            >
-              Move to pantry staples
-            </button>
-            {!isPinned ? (
-              <button
-                onClick={() => {
-                  onMoveToWeekly();
-                  setShowActions(false);
-                }}
-                className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-primary transition-colors hover:bg-border-light"
-              >
-                Add as weekly staple
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={() => {
-                    onDismiss();
-                    setShowActions(false);
-                  }}
-                  className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-text-secondary transition-colors hover:bg-border-light"
-                >
-                  Skip this week
-                </button>
-                <button
-                  onClick={() => {
-                    onRemoveWeekly();
-                    setShowActions(false);
-                  }}
-                  className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-text-muted transition-colors hover:bg-border-light"
-                >
-                  Remove weekly staple
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => {
-                onRemove();
-                setShowActions(false);
-              }}
-              className="block w-full whitespace-nowrap px-3 py-2 text-left text-xs text-danger transition-colors hover:bg-border-light"
-            >
-              Remove from list
-            </button>
-          </div>
+      <Menu
+        label={`Actions for ${item.name}`}
+        button={<MoreIcon />}
+        buttonClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-xs text-text-secondary transition-colors hover:bg-border-light hover:text-text"
+      >
+        <MenuItem onSelect={onStartEdit} className="font-medium text-text">Edit item</MenuItem>
+        {!isPinned && <MenuItem onSelect={onDismiss} className="text-text-secondary">Have this already</MenuItem>}
+        <MenuItem onSelect={onMarkPantry} className="text-text-secondary">Move to pantry staples</MenuItem>
+        {isPinned ? (
+          <>
+            <MenuItem onSelect={onDismiss} className="text-text-secondary">Skip this week</MenuItem>
+            <MenuItem onSelect={onRemoveWeekly} className="text-text-secondary">Remove weekly staple</MenuItem>
+          </>
+        ) : (
+          <MenuItem onSelect={onMoveToWeekly} className="text-primary">Add as weekly staple</MenuItem>
         )}
-      </div>
+        <MenuItem onSelect={onRemove} className="text-danger">Remove from list</MenuItem>
+      </Menu>
     </div>
   );
 }
@@ -1740,113 +1638,5 @@ function ItemEditForm({
         </button>
       </div>
     </form>
-  );
-}
-
-function MoreIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-      <circle cx="12" cy="5" r="2" />
-      <circle cx="12" cy="12" r="2" />
-      <circle cx="12" cy="19" r="2" />
-    </svg>
-  );
-}
-
-function GripIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" className="text-text-muted">
-      <circle cx="4" cy="2" r="1" />
-      <circle cx="8" cy="2" r="1" />
-      <circle cx="4" cy="6" r="1" />
-      <circle cx="8" cy="6" r="1" />
-      <circle cx="4" cy="10" r="1" />
-      <circle cx="8" cy="10" r="1" />
-    </svg>
-  );
-}
-
-// ── Drag-and-Drop ──
-
-function SortableItemGroup({
-  items,
-  enabled,
-  onReorder,
-  children,
-}: {
-  items: GroceryListItem[];
-  enabled: boolean;
-  onReorder: (groupItems: GroceryListItem[], activeId: string, overId: string) => void;
-  children: React.ReactNode;
-}) {
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-  );
-
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      onReorder(items, active.id as string, over.id as string);
-    }
-  }
-
-  if (!enabled) {
-    return <div className="space-y-1">{children}</div>;
-  }
-
-  return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-      onDragEnd={handleDragEnd}
-    >
-      <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <div className="space-y-1">{children}</div>
-      </SortableContext>
-    </DndContext>
-  );
-}
-
-function SortableItemWrapper({
-  id,
-  enabled,
-  children,
-}: {
-  id: string;
-  enabled: boolean;
-  children: React.ReactNode;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id, disabled: !enabled });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    zIndex: isDragging ? 10 : undefined,
-    opacity: isDragging ? 0.8 : undefined,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-1">
-      {enabled && (
-        <button
-          {...attributes}
-          {...listeners}
-          className="shrink-0 cursor-grab touch-none rounded p-1 text-text-muted transition-colors hover:bg-border-light hover:text-text-secondary active:cursor-grabbing"
-          aria-label="Drag to reorder"
-        >
-          <GripIcon />
-        </button>
-      )}
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
   );
 }
