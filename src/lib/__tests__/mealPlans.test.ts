@@ -1,9 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { getWeekStart } from "../mealPlans";
+import { getToday, getWeekStart } from "../mealPlans";
 
 // getWeekStart must compute the week in Eastern time regardless of the
 // server timezone (Vercel runs in UTC). These instants are fixed so the
 // assertions hold no matter where the test runs.
+it("today is the Eastern date, also when UTC is already on tomorrow", () => {
+  expect(getToday(new Date("2026-07-12T01:00:00Z"))).toBe("2026-07-11");
+  expect(getToday(new Date("2026-01-05T16:00:00Z"))).toBe("2026-01-05");
+});
+
 describe("getWeekStart", () => {
   it("returns the same Sunday for a mid-week date", () => {
     // Wed 2026-07-08 12:00 ET (16:00 UTC)

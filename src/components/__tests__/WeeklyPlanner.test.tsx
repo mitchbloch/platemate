@@ -134,3 +134,34 @@ describe("WeeklyPlanner nutrition", () => {
     expect(screen.getByRole("region", { name: "Weekly nutrition" })).toHaveTextContent("Cholesterol ≈ 480 mg");
   });
 });
+
+describe("asking what was cooked last week", () => {
+  const meal = (r: Recipe) => ({ id: `m-${r.id}`, householdId: "h", mealPlanId: "p", recipeId: r.id, dayOfWeek: 0, mealType: "dinner", servingsOverride: null, recipe: r });
+
+  async function goToNextWeek(cooked: string[]) {
+    window.history.replaceState(null, "", "/plan");
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(url);
+      if (url === "/api/meal-plans?week=2026-09-13") return Response.json({ plan: { id: "p" }, meals: recipes.map(meal) });
+      if (url === "/api/recipe-history?week=2026-09-13") return Response.json(cooked);
+      return Response.json({ plan: null, meals: [], builtFrom: null, planned: {}, completed: false });
+    }));
+    renderPlanner();
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    await waitFor(() => expect(urls).toContain("/api/recipe-history?week=2026-09-13"));
+  }
+
+  it("asks only about meals not recorded during that week", async () => {
+    await goToNextWeek(["r1"]);
+    expect(await screen.findByRole("button", { name: "Log 1 meal" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Lentil Soup" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Chicken Tacos" })).toBeNull();
+  });
+
+  it("doesn't ask when everything was recorded, on whichever day", async () => {
+    await goToNextWeek(["r2", "r1"]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
+  });
+});

@@ -20,10 +20,21 @@ export function shiftWeek(weekStart: string, weeks: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** "Mar 23" */
+export function formatDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 /** "Week of Mar 23" */
 export function formatWeekLabel(weekStart: string): string {
-  const date = new Date(`${weekStart}T00:00:00Z`);
-  return `Week of ${date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
+  return `Week of ${formatDay(weekStart)}`;
+}
+
+/** A week inside a sentence: "this week", "next week", "the week of Mar 23" */
+export function nameWeek(weekStart: string, currentWeek: string): string {
+  if (weekStart === currentWeek) return "this week";
+  if (weekStart === shiftWeek(currentWeek, 1)) return "next week";
+  return `the week of ${formatDay(weekStart)}`;
 }
 
 // ── The week picked by hand ──
