@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { CSP_REPORT_PATH } from "@/lib/csp";
 
 /** Set for a day once someone has a household, to skip looking it up. */
 export const HAS_HOUSEHOLD_COOKIE = "platemate-has-household";
@@ -45,9 +46,9 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // Shared recipe pages (/r/<token>) are readable signed-out; saving from
   // one goes through an authenticated API route. The health check has its
-  // own key.
+  // own key, and browsers send CSP reports from signed-out pages too.
   const isPublicRoute =
-    pathname === "/login" || pathname === "/signup" || pathname === "/reset-password" || pathname.startsWith("/auth/") || pathname.startsWith("/r/") || pathname === "/api/health";
+    pathname === "/login" || pathname === "/signup" || pathname === "/reset-password" || pathname.startsWith("/auth/") || pathname.startsWith("/r/") || pathname === "/api/health" || pathname === CSP_REPORT_PATH;
   const currentPath = request.nextUrl.pathname + request.nextUrl.search;
 
   if (!user && !isPublicRoute) {

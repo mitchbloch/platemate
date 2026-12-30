@@ -130,6 +130,7 @@ CI (`.github/workflows/ci.yml`) runs lint, types, tests and build on every PR an
 ## Deployment
 - **Vercel**: https://platemate-psi.vercel.app
 - Auto-deploys on push to main via GitHub integration
+- Content-Security-Policy (`src/lib/csp.ts`, set in `src/middleware.ts`): **a new outside script, image, font or connection must be added there**. Scripts need the one-time code Next puts on them, so every page renders per request (`connection()` in the root layout). Report-only for now; browsers post what they would block to `/api/csp-report`, see the runbook
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): shipping migrations, backups (private repo `mitchbloch/platemate-backups`), rebuilding the database, the daily health check
 - Env vars set in Vercel dashboard (Supabase URL, anon key, Anthropic API key)
 
