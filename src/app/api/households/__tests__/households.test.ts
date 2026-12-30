@@ -87,6 +87,13 @@ describe("member routes", () => {
     expect((await routes["remove a member"]()).status).toBe(404);
   });
 
+  it("make the app look for a household again after someone leaves, and only then", async () => {
+    const kept = (await routes["remove a member"]()).cookies.get("platemate-has-household");
+    expect(kept).toBeUndefined();
+    const left = await remove(request("DELETE"), { params: Promise.resolve({ id: "h1", userId: "u1" }) });
+    expect(left.cookies.get("platemate-has-household")).toMatchObject({ value: "", expires: new Date(0) });
+  });
+
   it("return the new invite code", async () => {
     expect(await (await routes["remove a member"]()).json()).toEqual({ success: true, inviteCode: "newcode" });
     expect(await (await routes["change the invite code"]()).json()).toEqual({ inviteCode: "newcode" });

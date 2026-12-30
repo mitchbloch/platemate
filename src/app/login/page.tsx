@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import Link from "next/link";
+import { AuthCard, AuthError, AuthField, authButtonClass } from "@/components/AuthForm";
+import ForgotPassword from "@/components/ForgotPassword";
 import { safeInternalPath } from "@/lib/navigation";
 
 function LoginForm() {
@@ -15,6 +17,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(searchParams.get("forgot") === "1");
   const router = useRouter();
 
   async function handleLogin(e: React.FormEvent) {
@@ -38,72 +41,36 @@ function LoginForm() {
     router.refresh();
   }
 
+  if (forgot) {
+    return <ForgotPassword email={email} onEmailChange={setEmail} onBack={() => { setForgot(false); setError(null); }} />;
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm animate-fade-in-up">
-        <h1 className="mb-2 text-center font-display text-3xl font-semibold tracking-tight text-text">
-          Platemate
-        </h1>
-        <p className="mb-8 text-center text-text-secondary">
-          Sign in to plan your meals
-        </p>
+    <AuthCard subtitle="Sign in to plan your meals">
+      <form onSubmit={handleLogin} className="space-y-4">
+        <AuthField id="email" label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <AuthField id="password" label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <AuthError>{error}</AuthError>
+        <button type="submit" disabled={loading} className={authButtonClass}>
+          {loading ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="mb-1 block text-sm font-medium text-text-secondary"
-            >
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-            />
-          </div>
+      <button
+        type="button"
+        onClick={() => setForgot(true)}
+        className="mx-auto mt-3 flex min-h-11 items-center px-3 text-sm text-primary hover:text-primary-dark"
+      >
+        Forgot password?
+      </button>
 
-          <div>
-            <label
-              htmlFor="password"
-              className="mb-1 block text-sm font-medium text-text-secondary"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-text focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-            />
-          </div>
-
-          {error && (
-            <p className="text-sm text-danger">{error}</p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-primary py-2 font-medium text-white shadow-warm transition-colors hover:bg-primary-dark disabled:opacity-50"
-          >
-            {loading ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-text-muted">
-          Don&apos;t have an account?{" "}
-          <Link href={signupHref} className="text-primary hover:text-primary-dark">
-            Sign up
-          </Link>
-        </p>
-      </div>
-    </div>
+      <p className="mt-3 text-center text-sm text-text-muted">
+        Don&apos;t have an account?{" "}
+        <Link href={signupHref} className="text-primary hover:text-primary-dark">
+          Sign up
+        </Link>
+      </p>
+    </AuthCard>
   );
 }
 

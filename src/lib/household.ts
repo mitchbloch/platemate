@@ -3,7 +3,6 @@ import { rowToHousehold } from "./householdRow";
 import type {
   Household,
   HouseholdMember,
-  HouseholdInvite,
   MealSchedule,
   GroceryCategory,
   NutritionPriority,
@@ -29,18 +28,6 @@ function rowToMember(row: Record<string, unknown>): HouseholdMember {
   };
 }
 
-function rowToInvite(row: Record<string, unknown>): HouseholdInvite {
-  return {
-    id: row.id as string,
-    householdId: row.household_id as string,
-    email: row.email as string,
-    invitedBy: row.invited_by as string,
-    status: row.status as HouseholdInvite["status"],
-    expiresAt: row.expires_at as string,
-    createdAt: row.created_at as string,
-  };
-}
-
 // ── Household CRUD ──
 
 export async function getHousehold(id: string): Promise<Household | null> {
@@ -53,18 +40,6 @@ export async function getHousehold(id: string): Promise<Household | null> {
 
   if (error) return null;
   return rowToHousehold(data);
-}
-
-export async function createHousehold(name: string): Promise<string> {
-  const supabase = await createClient();
-  const id = crypto.randomUUID();
-
-  const { error } = await supabase
-    .from("households")
-    .insert({ id, name });
-
-  if (error) throw error;
-  return id;
 }
 
 export async function updateHouseholdPreferences(
@@ -190,48 +165,4 @@ export async function removeMember(householdId: string, userId: string): Promise
 
   if (error) throw error;
   return data as string | null;
-}
-
-// ── Email Invites ──
-
-export async function createEmailInvite(
-  householdId: string,
-  email: string,
-  invitedBy: string,
-): Promise<HouseholdInvite> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("household_invites")
-    .insert({
-      household_id: householdId,
-      email,
-      invited_by: invitedBy,
-    })
-    .select("*")
-    .single();
-
-  if (error) throw error;
-  return rowToInvite(data);
-}
-
-export async function getInvitesForHousehold(householdId: string): Promise<HouseholdInvite[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("household_invites")
-    .select("*")
-    .eq("household_id", householdId)
-    .order("created_at", { ascending: false });
-
-  if (error) throw error;
-  return (data ?? []).map(rowToInvite);
-}
-
-export async function acceptInvite(inviteId: string): Promise<void> {
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("household_invites")
-    .update({ status: "accepted" })
-    .eq("id", inviteId);
-
-  if (error) throw error;
 }

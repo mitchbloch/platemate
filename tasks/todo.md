@@ -418,7 +418,7 @@ Merged (PR #61). Owner's idea, 2026-12-29. No migration.
 - [x] It opens the delete warning, and says if the partner rated the recipe higher
 
 ### Batch 8A: Faster pages
-Branch `feature/faster-pages`. No migration.
+Merged (PR #63). No migration.
 - [x] The server checks the session itself (`getUserId`) instead of asking the auth server on every request
 - [x] Recipes and Plan send recipe summaries to the browser, without steps and amounts
 - [x] Pinned items are read once per page
@@ -426,7 +426,11 @@ Branch `feature/faster-pages`. No migration.
 - Left out: the chat list on Generate still loads whole chats, so that switching between them stays instant
 
 ### Batch 8B: Account basics
-- [ ] Forgot password; leave a household; switch households; remove the unused email invites
+Branch `feature/account-basics`. No migration. Needs the email setup in `docs/RUNBOOK.md` before merging.
+- [x] Forgot password: a link by email, then a page to set a new one. New passwords are at least 8 characters
+- [x] Leave a household from Settings, with a warning for the only member
+- [x] Switch households in Settings, shown only to someone in more than one
+- [x] Remove the unused email invites from the code (the empty `household_invites` table stays)
 
 ### Later batches
 - [ ] Batches 9 and 10: nutrition depth, cook mode

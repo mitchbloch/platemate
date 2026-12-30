@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Nav from "@/components/Nav";
 import HouseholdSettings from "@/components/HouseholdSettings";
+import HouseholdSwitcher from "@/components/HouseholdSwitcher";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
 import { rowToHousehold } from "@/lib/householdRow";
@@ -10,7 +11,8 @@ import type { Household } from "@/lib/types";
 
 export default function SettingsPage() {
   const { user, loading, signOut } = useAuth();
-  const [household, setHousehold] = useState<Household | null>(null);
+  const [households, setHouseholds] = useState<Household[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [loadingHousehold, setLoadingHousehold] = useState(true);
 
   useEffect(() => {
@@ -25,15 +27,10 @@ export default function SettingsPage() {
         .single();
 
       if (profile?.active_household_id) {
-        const { data: hh } = await supabase
-          .from("households")
-          .select("*")
-          .eq("id", profile.active_household_id)
-          .single();
-
-        if (hh) {
-          setHousehold(rowToHousehold(hh));
-        }
+        // Row security returns only the households they belong to
+        const { data } = await supabase.from("households").select("*").order("name");
+        setHouseholds((data ?? []).map(rowToHousehold));
+        setActiveId(profile.active_household_id);
       }
       setLoadingHousehold(false);
     }
@@ -42,6 +39,8 @@ export default function SettingsPage() {
       fetchHousehold();
     }
   }, [user, loading]);
+
+  const household = households.find((h) => h.id === activeId);
 
   return (
     <>
@@ -67,7 +66,10 @@ export default function SettingsPage() {
             {loadingHousehold ? (
               <div className="h-40 animate-pulse rounded-2xl bg-border-light" />
             ) : household && user ? (
-              <HouseholdSettings household={household} currentUserId={user.id} />
+              <>
+                <HouseholdSwitcher households={households} activeId={household.id} />
+                <HouseholdSettings household={household} currentUserId={user.id} />
+              </>
             ) : null}
           </div>
         )}

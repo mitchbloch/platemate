@@ -92,9 +92,10 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - Self-service sign-up; users belong to households (multi-household since migration 009)
 - Data isolation via RLS: every data table is scoped by `household_id IN (SELECT user_household_ids())`
 - Joining a household goes through the `join_household_by_code` SECURITY DEFINER RPC (migration 014), leaving or removing through `remove_household_member` (022), which also changes the invite code. Admins can change roles directly; a trigger keeps at least one admin
+- Password reset: the email links to `/reset-password#token_hash=…`. The token works in any browser (the link opens outside the installed app), stays out of server logs, and is used only on saving, so a mail scanner opening the link doesn't spend it
 - Policies on `household_members` must not query that table directly (Postgres rejects it as infinite recursion): use `user_household_ids()` or `user_admin_household_ids()`
 - A share link must belong to the household that owns the recipe (RLS and both share RPCs check it); users can only change its `revoked_at`
-- Middleware redirects unauthenticated page requests to `/login?next=<path>`; API requests get 401 JSON. `/r/<token>` (shared recipes) is public: the page reads through the anon-callable `get_shared_recipe` RPC (migration 016); saving a copy goes through the authenticated `/api/share/[token]/save`
+- Middleware redirects unauthenticated page requests to `/login?next=<path>`; API requests get 401 JSON. `/reset-password` is public, and so is `/r/<token>` (shared recipes): the page reads through the anon-callable `get_shared_recipe` RPC (migration 016); saving a copy goes through the authenticated `/api/share/[token]/save`
 
 ## Phases
 1. **Foundation** — Scaffolding, auth, navigation, DB schema ✅

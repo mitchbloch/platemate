@@ -214,8 +214,6 @@ export interface NutritionPriority {
 
 export type HouseholdRole = "admin" | "member";
 
-export type InviteStatus = "pending" | "accepted" | "expired";
-
 export interface Household {
   id: string;
   name: string;
@@ -240,16 +238,6 @@ export interface HouseholdMember {
   userId: string;
   role: HouseholdRole;
   displayName: string | null;
-  createdAt: string;
-}
-
-export interface HouseholdInvite {
-  id: string;
-  householdId: string;
-  email: string;
-  invitedBy: string;
-  status: InviteStatus;
-  expiresAt: string;
   createdAt: string;
 }
 

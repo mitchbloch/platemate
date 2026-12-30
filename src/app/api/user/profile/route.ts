@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
+import { getHousehold } from "@/lib/household";
 import { getUserProfile, updateUserProfile } from "@/lib/userProfile";
 import { getUserId } from "@/lib/supabase/auth";
 
@@ -31,6 +32,10 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json();
+    // Row security shows a household only to its members
+    if (body.activeHouseholdId !== undefined && !(await getHousehold(String(body.activeHouseholdId)))) {
+      return NextResponse.json({ error: "You're not in that household" }, { status: 403 });
+    }
     await updateUserProfile(userId, {
       displayName: body.displayName,
       activeHouseholdId: body.activeHouseholdId,
