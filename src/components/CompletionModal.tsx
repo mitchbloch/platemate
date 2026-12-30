@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useDialog } from "@/hooks/useDialog";
 
 interface CompletionModalProps {
   onGoBack: () => void;
@@ -11,37 +11,37 @@ export default function CompletionModal({
   onGoBack,
   onComplete,
 }: CompletionModalProps) {
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") onGoBack();
-    },
-    [onGoBack],
-  );
-
-  useEffect(() => {
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyDown]);
+  const dialogRef = useDialog(onGoBack);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="mx-4 w-full max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-warm-lg">
-        <h2 className="font-display text-lg font-semibold text-text">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="completion-title"
+        aria-describedby="completion-text"
+        tabIndex={-1}
+        className="mx-4 w-full max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-warm-lg focus:outline-none"
+      >
+        <h2 id="completion-title" className="font-display text-lg font-semibold text-text">
           All done!
         </h2>
-        <p className="mt-2 text-sm text-text-secondary">
+        <p id="completion-text" className="mt-2 text-sm text-text-secondary">
           You&apos;ve checked off everything on your list. Nice work!
         </p>
         <div className="mt-5 flex gap-3">
           <button
+            type="button"
             onClick={onGoBack}
-            className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-border-light"
+            className="min-h-11 flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-border-light"
           >
             Go Back
           </button>
           <button
+            type="button"
             onClick={onComplete}
-            className="flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark"
+            className="min-h-11 flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark"
           >
             Complete &amp; Next Week
           </button>

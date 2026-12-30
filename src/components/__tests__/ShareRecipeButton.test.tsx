@@ -48,7 +48,7 @@ describe("ShareRecipeButton", () => {
     const user = userEvent.setup();
     render(<ShareRecipeButton recipe={recipe} initialShare={share} />);
     await user.click(screen.getByRole("button", { name: "More share options" }));
-    await user.click(screen.getByRole("button", { name: "Copy as text" }));
+    await user.click(screen.getByRole("menuitem", { name: "Copy as text" }));
     expect(await screen.findByText("Recipe copied as text")).toBeInTheDocument();
     const text = await navigator.clipboard.readText();
     expect(text.startsWith("Shrimp Tacos\n")).toBe(true);
@@ -60,7 +60,7 @@ describe("ShareRecipeButton", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })));
     render(<ShareRecipeButton recipe={recipe} initialShare={share} />);
     await user.click(screen.getByRole("button", { name: "More share options" }));
-    await user.click(screen.getByRole("button", { name: "Stop sharing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Stop sharing" }));
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/recipes/r1/share", { method: "DELETE" }));
     expect(await screen.findByText("Link disabled")).toBeInTheDocument();
     expect(screen.queryByText(/Shared · 3 views/)).toBeNull();
@@ -68,7 +68,7 @@ describe("ShareRecipeButton", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "nope" }), { status: 500 })));
     const { unmount } = render(<ShareRecipeButton recipe={recipe} initialShare={share} />);
     await user.click(screen.getAllByRole("button", { name: "More share options" }).at(-1)!);
-    await user.click(screen.getByRole("button", { name: "Stop sharing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Stop sharing" }));
     expect(await screen.findByText("Couldn't stop sharing")).toBeInTheDocument();
     expect(screen.getByText(/Shared · 3 views · 1 saved/)).toBeInTheDocument();
     unmount();

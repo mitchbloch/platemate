@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useClickOutside } from "@/hooks/useClickOutside";
+import { useState } from "react";
+import Menu, { MenuItem, MoreIcon } from "./Menu";
 import { useToast, ToastContainer } from "./Toast";
 import { formatRecipeAsText } from "@/lib/recipeShareText";
 import { sharePath } from "@/lib/sharePaths";
@@ -23,9 +23,6 @@ export default function ShareRecipeButton({
 }) {
   const [share, setShare] = useState<RecipeShare | null>(initialShare);
   const [busy, setBusy] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useClickOutside(menuRef, () => setMenuOpen(false));
   const { toasts, showToast } = useToast();
 
   async function ensureShare(): Promise<RecipeShare | null> {
@@ -74,12 +71,10 @@ export default function ShareRecipeButton({
   }
 
   async function handleCopyText() {
-    setMenuOpen(false);
     await copy(formatRecipeAsText(recipe, share ? shareUrl(share) : undefined), "Recipe copied as text");
   }
 
   async function handleStopSharing() {
-    setMenuOpen(false);
     const previous = share;
     setShare(null);
     const res = await fetch(`/api/recipes/${recipe.id}/share`, { method: "DELETE" });
@@ -109,39 +104,22 @@ export default function ShareRecipeButton({
         </svg>
         {busy ? "…" : "Share"}
       </button>
-      <div className="relative" ref={menuRef}>
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="More share options"
-          aria-expanded={menuOpen}
-          className="flex h-11 w-11 items-center justify-center rounded-lg border border-border text-text-secondary transition-colors hover:bg-border-light"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" />
-          </svg>
-        </button>
-        {menuOpen && (
-          <div className="absolute right-0 top-full z-10 mt-1 min-w-[190px] rounded-xl border border-border bg-surface py-1 shadow-warm-lg">
-            <button type="button" onClick={handleCopyText} className="block min-h-11 w-full px-3 text-left text-sm text-text transition-colors hover:bg-border-light">
-              Copy as text
-            </button>
-            {share && (
-              <>
-                <button type="button" onClick={() => { setMenuOpen(false); copy(shareUrl(share), "Link copied"); }} className="block min-h-11 w-full px-3 text-left text-sm text-text transition-colors hover:bg-border-light">
-                  Copy link
-                </button>
-                <div className="px-3 py-1 text-xs text-text-muted sm:hidden">
-                  {share.viewCount} {share.viewCount === 1 ? "view" : "views"} · {share.saveCount} saved
-                </div>
-                <button type="button" onClick={handleStopSharing} className="block min-h-11 w-full px-3 text-left text-sm text-danger transition-colors hover:bg-border-light">
-                  Stop sharing
-                </button>
-              </>
-            )}
-          </div>
+      <Menu
+        label="More share options"
+        button={<MoreIcon />}
+        buttonClassName="flex h-11 w-11 items-center justify-center rounded-lg border border-border text-text-secondary transition-colors hover:bg-border-light"
+      >
+        <MenuItem onSelect={handleCopyText}>Copy as text</MenuItem>
+        {share && (
+          <>
+            <MenuItem onSelect={() => copy(shareUrl(share), "Link copied")}>Copy link</MenuItem>
+            <div role="presentation" className="px-3 py-1 text-xs text-text-muted sm:hidden">
+              {share.viewCount} {share.viewCount === 1 ? "view" : "views"} · {share.saveCount} saved
+            </div>
+            <MenuItem onSelect={handleStopSharing} className="text-danger">Stop sharing</MenuItem>
+          </>
         )}
-      </div>
+      </Menu>
       <ToastContainer toasts={toasts} />
     </div>
   );

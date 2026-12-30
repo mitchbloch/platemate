@@ -64,6 +64,8 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/mealPlans.ts` — Meal plan DAL (CRUD, getWeekStart, joined recipe queries)
 - `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent logging, last-cooked dates, what was cooked in a week). Weekly logging uses the week's Sunday as the date, "Cooked today" the real one, so compare by week, not by exact date
 - `src/lib/ratings.ts` + `src/lib/recipeRatings.ts` — Star ratings: client-safe rules (average, filter, sort) and the DAL. One rating per person; cards and filters use the household average. `recipe_history.rating` is unused
+- `src/lib/grocerySections.ts` — Which section an item is in, the household's section order (stored in `households.grocery_categories`), and the grouping shared by the list and the Notes export
+- `src/components/Menu.tsx`, `src/hooks/useDialog.ts` — Use these for any pop-up menu or modal: focus, Escape and arrow keys are handled there
 - `src/lib/quantity.ts` — Serving limits, amount scaling and "1 1/2" formatting
 - `src/lib/recommendations.ts` — Suggestion engine (recency scoring + cuisine variety penalty)
 - `src/lib/ingredientMerge.ts` — Ingredient normalization, dedup, quantity merging (Phase 4); keys on `shoppingName` (Phase 8C)

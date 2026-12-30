@@ -433,14 +433,20 @@ Merged (PR #64). No migration.
 - [x] Remove the unused email invites from the code (the empty `household_invites` table stays)
 
 ### Batch 10A: Cook mode
-Branch `feature/cook-mode`. No migration.
+Merged (PR #65). No migration.
 - [x] Cook mode on the recipe page: screen stays on, ingredients and steps tick off, amounts follow the servings
 - [x] "Cooked today" (with undo), and when the recipe was last cooked
 - [x] "Add to this week" on the recipe page, for the week Plan opens on
 - [x] Plan's "Did you cook these?" goes by what was cooked during that week, and asks only about the rest
 
 ### Batch 10B: Store order and readability
-- [ ] Section order for the store, accessibility, app shell fixes
+Branch `feature/store-order`. No migration.
+- [x] Grocery sections in the order you walk the store, for the list, Shop mode and the Notes export
+- [x] Frozen is its own section
+- [x] Settings: the category editor, which never changed the list, is now the same section order
+- [x] Pinch to zoom; text contrast of at least 4.5:1; no fade or lift animations when the phone asks for less motion
+- [x] The "All done" pop-up and the menus work with a keyboard and a screen reader; so does reordering
+- [x] The app manifest loads without signing in; error pages keep the navigation and can really try again; no doubled space at the bottom on phones
 
 ### Later batches
 - [ ] Batch 9: nutrition depth

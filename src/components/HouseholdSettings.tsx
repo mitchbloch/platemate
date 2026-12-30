@@ -8,15 +8,12 @@ import type {
   StoreName,
   MealType,
   MealSchedule,
-  IngredientCategory,
-  GroceryCategory,
   NutritionInfo,
 } from "@/lib/types";
 import {
   STORE_LABELS,
   MEAL_TYPE_LABELS,
   NUTRITION_LABELS,
-  CATEGORY_LABELS,
 } from "@/lib/types";
 import {
   DndContext,
@@ -37,7 +34,10 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { openFresh } from "@/lib/navigation";
+import { sectionOrder, toStoredSections } from "@/lib/grocerySections";
 import NumberField from "./NumberField";
+import SectionOrder from "./SectionOrder";
+import { GripIcon } from "./Sortable";
 
 // ── Constants ──
 
@@ -49,20 +49,6 @@ const ALL_STORES: StoreName[] = [
 ];
 
 const ALL_MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snacks"];
-
-const ALL_INGREDIENT_CATEGORIES: IngredientCategory[] = [
-  "produce",
-  "meat",
-  "seafood",
-  "dairy",
-  "grain",
-  "canned",
-  "spice",
-  "oil-vinegar",
-  "condiment",
-  "frozen",
-  "other",
-];
 
 const ALL_NUTRIENTS: (keyof NutritionInfo)[] = [
   "calories",
@@ -105,19 +91,6 @@ const cardClass =
   "rounded-2xl border border-border bg-surface p-6 shadow-warm";
 
 // ── Drag-and-Drop Helpers ──
-
-function GripIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" className="text-text-muted">
-      <circle cx="4" cy="2" r="1" />
-      <circle cx="8" cy="2" r="1" />
-      <circle cx="4" cy="6" r="1" />
-      <circle cx="8" cy="6" r="1" />
-      <circle cx="4" cy="10" r="1" />
-      <circle cx="8" cy="10" r="1" />
-    </svg>
-  );
-}
 
 function SortableItem({ id, children }: { id: string; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
@@ -166,9 +139,6 @@ export default function HouseholdSettings({
 
   // ── Custom Store Input ──
   const [customStoreInput, setCustomStoreInput] = useState("");
-
-  // ── Grocery Categories Editing ──
-  const [expandedCategory, setExpandedCategory] = useState<number | null>(null);
 
   // ── Drag-and-Drop Sensors ──
   const sensors = useSensors(
@@ -377,59 +347,6 @@ export default function HouseholdSettings({
     const newIndex = stores.indexOf(over.id as string);
     if (oldIndex === -1 || newIndex === -1) return;
     updateHousehold("groceryStores", arrayMove(stores, oldIndex, newIndex));
-  }
-
-  // ── Grocery Category Helpers ──
-
-  function updateCategory(index: number, updates: Partial<GroceryCategory>) {
-    const categories = [...household.groceryCategories];
-    categories[index] = { ...categories[index], ...updates };
-    updateHousehold("groceryCategories", categories);
-  }
-
-  function addCategory() {
-    const categories = [
-      ...household.groceryCategories,
-      { name: "New Category", ingredientTypes: [] as IngredientCategory[] },
-    ];
-    updateHousehold("groceryCategories", categories);
-    setExpandedCategory(categories.length - 1);
-  }
-
-  function removeCategory(index: number) {
-    const categories = household.groceryCategories.filter((_, i) => i !== index);
-    updateHousehold("groceryCategories", categories);
-    if (expandedCategory === index) setExpandedCategory(null);
-    else if (expandedCategory !== null && expandedCategory > index) {
-      setExpandedCategory(expandedCategory - 1);
-    }
-  }
-
-  function handleCategoryDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const categories = household.groceryCategories;
-    const oldIndex = categories.findIndex((_, i) => `cat-${i}` === active.id);
-    const newIndex = categories.findIndex((_, i) => `cat-${i}` === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const reordered = arrayMove([...categories], oldIndex, newIndex);
-    updateHousehold("groceryCategories", reordered);
-    // Update expanded index if it was one of the swapped items
-    if (expandedCategory === oldIndex) setExpandedCategory(newIndex);
-    else if (expandedCategory !== null && expandedCategory >= Math.min(oldIndex, newIndex) && expandedCategory <= Math.max(oldIndex, newIndex)) {
-      setExpandedCategory(oldIndex < newIndex ? expandedCategory - 1 : expandedCategory + 1);
-    }
-  }
-
-  function toggleCategoryIngredient(
-    categoryIndex: number,
-    ingredient: IngredientCategory
-  ) {
-    const cat = household.groceryCategories[categoryIndex];
-    const types = cat.ingredientTypes.includes(ingredient)
-      ? cat.ingredientTypes.filter((t) => t !== ingredient)
-      : [...cat.ingredientTypes, ingredient];
-    updateCategory(categoryIndex, { ingredientTypes: types });
   }
 
   // ── Nutrition Priority Helpers ──
@@ -790,103 +707,19 @@ export default function HouseholdSettings({
         </div>
       </section>
 
-      {/* 8. Grocery Categories */}
+      {/* 8. Grocery Sections */}
       <section className={cardClass}>
         <h2 className="font-display mb-4 text-lg font-semibold text-text">
-          Grocery Categories
+          Grocery Sections
         </h2>
         <p className="mb-3 text-sm text-text-muted">
-          Categories for organizing your grocery list. Reorder and assign
-          ingredient types to each.
+          Drag the sections into the order you walk the store. The grocery list,
+          Shop mode and the copied list follow it.
         </p>
-
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          modifiers={[restrictToVerticalAxis]}
-          onDragEnd={handleCategoryDragEnd}
-        >
-          <SortableContext
-            items={household.groceryCategories.map((_, i) => `cat-${i}`)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ul className="space-y-2">
-              {household.groceryCategories.map((cat, i) => {
-                const isExpanded = expandedCategory === i;
-                return (
-                  <SortableItem key={`cat-${i}`} id={`cat-${i}`}>
-                    <li className="rounded-lg border border-border-light">
-                      {/* Header */}
-                      <div className="flex items-center gap-2 px-3 py-2">
-                        <span className="flex-shrink-0"><GripIcon /></span>
-                        <button
-                          onClick={() =>
-                            setExpandedCategory(isExpanded ? null : i)
-                          }
-                          className="flex-1 text-left text-sm font-medium text-text"
-                        >
-                          <span>{cat.name}</span>
-                          <span className="ml-2 text-xs text-text-muted">
-                            ({cat.ingredientTypes.length} types)
-                          </span>
-                        </button>
-                        <button
-                          onClick={() => removeCategory(i)}
-                          className="rounded-md px-2 py-0.5 text-xs text-red-600 transition-colors hover:bg-red-50"
-                          aria-label="Remove category"
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      {/* Expanded edit panel */}
-                      {isExpanded && (
-                        <div className="border-t border-border-light px-3 py-3">
-                          <label className="mb-2 block text-xs font-medium text-text-secondary uppercase tracking-wide">
-                            Category Name
-                          </label>
-                          <input
-                            type="text"
-                            value={cat.name}
-                            onChange={(e) =>
-                              updateCategory(i, { name: e.target.value })
-                            }
-                            className={`${inputClass} mb-3 w-full max-w-xs`}
-                          />
-                          <label className="mb-2 block text-xs font-medium text-text-secondary uppercase tracking-wide">
-                            Ingredient Types
-                          </label>
-                          <div className="flex flex-wrap gap-2">
-                            {ALL_INGREDIENT_CATEGORIES.map((ingCat) => (
-                              <label
-                                key={ingCat}
-                                className="flex items-center gap-1.5 text-xs text-text"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={cat.ingredientTypes.includes(ingCat)}
-                                  onChange={() =>
-                                    toggleCategoryIngredient(i, ingCat)
-                                  }
-                                  className="rounded border-border text-primary focus:ring-primary-light"
-                                />
-                                {CATEGORY_LABELS[ingCat]}
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  </SortableItem>
-                );
-              })}
-            </ul>
-          </SortableContext>
-        </DndContext>
-
-        <button onClick={addCategory} className={`${btnSecondary} mt-3`}>
-          + Add Category
-        </button>
+        <SectionOrder
+          order={sectionOrder(household.groceryCategories)}
+          onChange={(order) => updateHousehold("groceryCategories", toStoredSections(order))}
+        />
       </section>
 
       {/* 9. Nutrition Priorities */}

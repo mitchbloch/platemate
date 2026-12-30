@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateHouseholdPreferences, getHousehold } from "@/lib/household";
+import { sectionOrder, toStoredSections } from "@/lib/grocerySections";
 import { getUser } from "@/lib/supabase/auth";
 import { householdErrorResponse } from "../../errors";
 
@@ -21,7 +22,10 @@ export async function PATCH(
       return NextResponse.json({ error: "People eating must be a whole number from 1 to 12" }, { status: 400 });
     }
 
-    await updateHouseholdPreferences(id, body);
+    await updateHouseholdPreferences(id, {
+      ...body,
+      ...(body.groceryCategories !== undefined && { groceryCategories: toStoredSections(sectionOrder(body.groceryCategories)) }),
+    });
 
     const updated = await getHousehold(id);
     return NextResponse.json(updated);

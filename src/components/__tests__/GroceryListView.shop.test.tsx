@@ -15,6 +15,7 @@ const wakeLock = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useWakeLock", () => ({ useWakeLock: wakeLock }));
 
 import GroceryListView from "../GroceryListView";
+import { GROCERY_CATEGORY_ORDER } from "@/lib/categoryMap";
 
 const WEEK = "2026-09-13";
 const list = (over: Partial<GroceryList> = {}): GroceryList => ({
@@ -38,7 +39,7 @@ let answerAdd: Promise<void>;
 
 function open(items: GroceryListItem[], over: Partial<GroceryList> = {}) {
   return render(
-    <GroceryListView initialList={list(over)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
+    <GroceryListView householdId="h" initialSectionOrder={GROCERY_CATEGORY_ORDER} initialList={list(over)} initialItems={items} initialWeekStart={WEEK} currentWeekStart={WEEK} initialListPlan={{ builtFrom: null, planned: {}, completed: false }}
       initialPantryItems={[]} initialPinnedItems={[]} initialFrequentItems={[]} />,
   );
 }

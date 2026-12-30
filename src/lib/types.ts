@@ -159,7 +159,7 @@ export type StoreName = "trader-joes" | "whole-foods" | "hmart" | "target" | "co
 
 /** Grocery list section. These are the exact values stored on pinned items
  *  and produced by the ingredient→section map — capitalized, as displayed. */
-export type GroceryDisplayCategory = "Protein" | "Produce" | "Dairy" | "Pantry" | "Other";
+export type GroceryDisplayCategory = "Protein" | "Produce" | "Dairy" | "Pantry" | "Frozen" | "Other";
 
 export interface MergedIngredient {
   name: string; // name used for matching (see matchName)
