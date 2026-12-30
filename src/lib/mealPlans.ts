@@ -34,24 +34,18 @@ function rowToMealPlanRecipe(row: Record<string, unknown>): MealPlanRecipe {
  *  using the ambient timezone would advance the week at 8pm Eastern. */
 const APP_TIME_ZONE = "America/New_York";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The date where the app's weeks roll over (YYYY-MM-DD) */
+export function getToday(date: Date = new Date()): string {
+  // en-CA writes dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(date);
+}
 
 /** Returns the Sunday of the given date's week as an ISO date string (YYYY-MM-DD) */
 export function getWeekStart(date: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    weekday: "short",
-  }).formatToParts(date);
-  const get = (type: string) => parts.find((p) => p.type === type)!.value;
-
-  const dayIndex = WEEKDAYS.indexOf(get("weekday"));
   // Subtract in UTC so DST transitions can't shift the calendar date
-  const utcMidnight = Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")));
-  const sunday = new Date(utcMidnight - dayIndex * 86_400_000);
-  return sunday.toISOString().slice(0, 10);
+  const day = new Date(`${getToday(date)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - day.getUTCDay());
+  return day.toISOString().slice(0, 10);
 }
 
 // ── Meal Plan CRUD ──

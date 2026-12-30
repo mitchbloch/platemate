@@ -330,15 +330,6 @@ export interface GroceryListWithItems {
   items: GroceryListItem[];
 }
 
-export interface RecipeHistory {
-  id: string;
-  householdId: string;
-  recipeId: string;
-  cookedAt: string;
-  rating: number | null; // 1-5
-  notes: string | null;
-}
-
 // ── Dietary Types ──
 
 export type DietaryFlag =

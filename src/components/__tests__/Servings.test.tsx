@@ -113,7 +113,7 @@ describe("servings on the plan", () => {
 describe("servings on the recipe page", () => {
   const renderRecipe = (initialServings?: number) =>
     render(
-      <RecipeDetail recipe={recipe} back={{ href: "/recipes", label: "Back" }} share={null} ratings={{ mine: null, average: null, others: [] } as never} initialServings={initialServings} />,
+      <RecipeDetail recipe={recipe} back={{ href: "/recipes", label: "Back" }} share={null} ratings={{ mine: null, average: null, others: [] } as never} initialServings={initialServings} cooked={{ today: false, last: null }} plan={{ weekStart: "2026-12-27", weekName: "this week", planned: false }} />,
     );
 
   it("scales amounts without saving anything, and warns that the steps aren't scaled", async () => {

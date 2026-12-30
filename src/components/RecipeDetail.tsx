@@ -8,6 +8,9 @@ import type { Recipe, RecipeShare } from "@/lib/types";
 import { apiFetch } from "@/lib/apiFetch";
 import { deleteWarning, type RecipeUsage } from "@/lib/deleteWarning";
 import ShareRecipeButton from "./ShareRecipeButton";
+import AddToPlanButton from "./AddToPlanButton";
+import CookedToday from "./CookedToday";
+import CookMode from "./CookMode";
 import RecipeContent from "./RecipeContent";
 import RecipeRating from "./RecipeRating";
 import EstimateNutritionButton from "./EstimateNutritionButton";
@@ -26,6 +29,8 @@ export default function RecipeDetail({
   share = null,
   ratings,
   initialServings,
+  cooked,
+  plan,
 }: {
   recipe: Recipe;
   back?: { href: string; label: string };
@@ -33,6 +38,10 @@ export default function RecipeDetail({
   ratings: RecipeRatings;
   /** Show amounts for this many servings, e.g. what the plan says */
   initialServings?: number;
+  /** Whether it was cooked today, and the last date before that */
+  cooked: { today: boolean; last: string | null };
+  /** The week "Add to plan" is for */
+  plan: { weekStart: string; weekName: string; planned: boolean };
 }) {
   // The page keys this component on recipe.updatedAt, so after a save +
   // router.refresh() it remounts with the fresh row — no stale local copy.
@@ -40,6 +49,9 @@ export default function RecipeDetail({
   const [saving, setSaving] = useState(false);
   // Display only: nothing about the saved recipe changes
   const [servings, setServings] = useState(initialServings ?? recipe.servings);
+  const [cooking, setCooking] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [cookedToday, setCookedToday] = useState(cooked.today);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Someone saved another version while this one was being edited
   const [conflict, setConflict] = useState(false);
@@ -150,6 +162,35 @@ export default function RecipeDetail({
     );
   }
 
+  function showCookMode(on: boolean) {
+    setCooking(on);
+    window.scrollTo(0, 0);
+  }
+
+  function toggleTick(key: string) {
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  const servingsControl = (
+    <ServingsStepper title={recipe.title} servings={servings} recipeServings={recipe.servings} onChange={setServings} />
+  );
+  const cookedButton = (
+    <CookedToday recipeId={recipe.id} cookedToday={cookedToday} lastCooked={cooked.last} onChange={setCookedToday} />
+  );
+
+  // ── Cook mode ──
+  if (cooking) {
+    return (
+      <CookMode recipe={recipe} servings={servings} servingsControl={servingsControl} ticked={ticked} onTick={toggleTick} onExit={() => showCookMode(false)}>
+        {cookedButton}
+      </CookMode>
+    );
+  }
+
   // ── View mode ──
   return (
     <div className="animate-fade-in">
@@ -199,8 +240,21 @@ export default function RecipeDetail({
       <RecipeContent
         recipe={recipe}
         servings={servings}
-        servingsControl={
-          <ServingsStepper title={recipe.title} servings={servings} recipeServings={recipe.servings} onChange={setServings} />
+        servingsControl={servingsControl}
+        actions={
+          <div className="mt-4 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => showCookMode(true)}
+                className="min-h-11 rounded-lg bg-primary px-5 text-sm font-medium text-white shadow-warm transition-colors hover:bg-primary-dark"
+              >
+                Start cooking
+              </button>
+              <AddToPlanButton recipeId={recipe.id} mealType={recipe.mealType} {...plan} />
+            </div>
+            {cookedButton}
+          </div>
         }
         rating={<RecipeRating recipeId={recipe.id} ratings={ratings} onDelete={askToDelete} />}
         nutritionAction={

@@ -1,17 +1,6 @@
 import { createClient } from "./supabase/server";
 import { getActiveHouseholdId } from "./supabase/auth";
-import type { RecipeHistory } from "./types";
-
-function rowToRecipeHistory(row: Record<string, unknown>): RecipeHistory {
-  return {
-    id: row.id as string,
-    householdId: row.household_id as string,
-    recipeId: row.recipe_id as string,
-    cookedAt: row.cooked_at as string,
-    rating: row.rating as number | null,
-    notes: row.notes as string | null,
-  };
-}
+import { shiftWeek } from "./weekDates";
 
 /** Batch-insert cooked recipes. Skips any already logged for the same recipe+date. Returns count logged. */
 export async function logCookedRecipes(
@@ -76,29 +65,48 @@ export async function getLastCookedDates(): Promise<Record<string, string>> {
   return map;
 }
 
-/** Check if any history entries exist for a given week (by cooked_at date). */
-export async function hasHistoryForWeek(weekStart: string): Promise<boolean> {
+/** The recipes cooked on any day of the week that starts on `weekStart`. */
+export async function getRecipesCookedInWeek(weekStart: string): Promise<string[]> {
   const supabase = await createClient();
   const householdId = await getActiveHouseholdId();
-  const { count, error } = await supabase
-    .from("recipe_history")
-    .select("id", { count: "exact", head: true })
-    .eq("household_id", householdId)
-    .eq("cooked_at", weekStart);
-
-  if (error) throw error;
-  return (count ?? 0) > 0;
-}
-
-/** Get all history entries for a specific recipe, most recent first. */
-export async function getRecipeHistory(recipeId: string): Promise<RecipeHistory[]> {
-  const supabase = await createClient();
   const { data, error } = await supabase
     .from("recipe_history")
-    .select("*")
+    .select("recipe_id")
+    .eq("household_id", householdId)
+    .gte("cooked_at", weekStart)
+    .lt("cooked_at", shiftWeek(weekStart, 1));
+
+  if (error) throw error;
+  return [...new Set((data ?? []).map((row) => row.recipe_id as string))];
+}
+
+/** Whether this household cooked a recipe today, and the last date before. */
+export async function getCookedDates(recipeId: string, today: string): Promise<{ today: boolean; last: string | null }> {
+  const supabase = await createClient();
+  const householdId = await getActiveHouseholdId();
+  const { data, error } = await supabase
+    .from("recipe_history")
+    .select("cooked_at")
+    .eq("household_id", householdId)
     .eq("recipe_id", recipeId)
+    .lte("cooked_at", today)
     .order("cooked_at", { ascending: false });
 
   if (error) throw error;
-  return (data ?? []).map(rowToRecipeHistory);
+  const dates = (data ?? []).map((row) => row.cooked_at as string);
+  return { today: dates[0] === today, last: dates.find((date) => date !== today) ?? null };
+}
+
+/** Take back that a recipe was cooked on a date. */
+export async function removeCooked(recipeId: string, cookedAt: string): Promise<void> {
+  const supabase = await createClient();
+  const householdId = await getActiveHouseholdId();
+  const { error } = await supabase
+    .from("recipe_history")
+    .delete()
+    .eq("household_id", householdId)
+    .eq("recipe_id", recipeId)
+    .eq("cooked_at", cookedAt);
+
+  if (error) throw error;
 }

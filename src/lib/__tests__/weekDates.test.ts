@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatWeekLabel, isWeekStart, readPickedWeek, shiftWeek } from "../weekDates";
+import { formatWeekLabel, isWeekStart, nameWeek, readPickedWeek, shiftWeek } from "../weekDates";
 
 describe("weekDates", () => {
   it("accepts only real Sundays", () => {
@@ -16,6 +16,12 @@ describe("weekDates", () => {
   });
   it("labels the week without a timezone shift", () => {
     expect(formatWeekLabel("2026-09-13")).toBe("Week of Sep 13");
+  });
+  it("names a week as you'd say it", () => {
+    expect(nameWeek("2026-12-27", "2026-12-27")).toBe("this week");
+    expect(nameWeek("2027-01-03", "2026-12-27")).toBe("next week");
+    expect(nameWeek("2027-01-10", "2026-12-27")).toBe("the week of Jan 10");
+    expect(nameWeek("2026-12-20", "2026-12-27")).toBe("the week of Dec 20");
   });
   it("ignores a tampered or missing cookie", () => {
     const jar = (value?: string) => ({ get: () => (value === undefined ? undefined : { value }) });

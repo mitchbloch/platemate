@@ -116,6 +116,9 @@ Full spec and root causes: `tasks/phase11_in_store_and_ratings.md`.
 - **A week that can't be loaded says so**, with Retry. It never looks like an empty week.
 - **Adding a meal shows at once** and is taken back, with a message, if it can't be saved. A failed removal puts the meal back where it was. A result that arrives after moving to another week never changes the week on screen.
 - **Two people editing one recipe**: saving over a version you haven't seen is stopped. Your edits stay on screen, and you choose: see theirs, or save yours anyway.
+- **Cook mode**: the recipe page with only what you need at the stove, in larger type. The screen stays on, and ingredients and steps can be ticked off. Ticks last until you leave the page and aren't shared with a partner.
+- **Cooked today** records the date, for suggestions and for Plan's weekly question. That question ("Did you cook these?") covers only the meals with nothing recorded during that week.
+- **Add to plan from a recipe** uses the week Plan opens on, and the button names it.
 - **Deleting a recipe says what goes with it**: planned weeks, cook history, ratings and the shared link.
 - **Signed in without a household**: requests answer 409 with `reason: "no_household"`, and the app opens household setup.
 

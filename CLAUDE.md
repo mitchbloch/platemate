@@ -62,7 +62,7 @@ Weekly meal planning & grocery list tool for a couple. AI-powered recipe import 
 - `src/lib/nutritionEstimate.ts` — Re-estimates one saved recipe's nutrition (one Claude call, counts as an import)
 - `src/lib/recipes.ts` — Supabase CRUD (snake_case ↔ camelCase conversion)
 - `src/lib/mealPlans.ts` — Meal plan DAL (CRUD, getWeekStart, joined recipe queries)
-- `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent batch logging, last-cooked dates)
+- `src/lib/recipeHistory.ts` — Recipe history DAL (idempotent logging, last-cooked dates, what was cooked in a week). Weekly logging uses the week's Sunday as the date, "Cooked today" the real one, so compare by week, not by exact date
 - `src/lib/ratings.ts` + `src/lib/recipeRatings.ts` — Star ratings: client-safe rules (average, filter, sort) and the DAL. One rating per person; cards and filters use the household average. `recipe_history.rating` is unused
 - `src/lib/quantity.ts` — Serving limits, amount scaling and "1 1/2" formatting
 - `src/lib/recommendations.ts` — Suggestion engine (recency scoring + cuisine variety penalty)

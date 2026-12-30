@@ -32,7 +32,7 @@ beforeEach(() => {
     if (init.method === "PATCH") patches.push(JSON.parse(init.body as string));
     return answers[init.method!]();
   }));
-  render(<RecipeDetail recipe={recipe} ratings={{ mine: null, others: [] }} />);
+  render(<RecipeDetail recipe={recipe} ratings={{ mine: null, others: [] }} cooked={{ today: false, last: null }} plan={{ weekStart: "2026-12-27", weekName: "this week", planned: false }} />);
 });
 
 describe("editing", () => {

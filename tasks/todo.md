@@ -426,14 +426,24 @@ Merged (PR #63). No migration.
 - Left out: the chat list on Generate still loads whole chats, so that switching between them stays instant
 
 ### Batch 8B: Account basics
-Branch `feature/account-basics`. No migration. Needs the email setup in `docs/RUNBOOK.md` before merging.
+Merged (PR #64). No migration.
 - [x] Forgot password: a link by email, then a page to set a new one. New passwords are at least 8 characters
 - [x] Leave a household from Settings, with a warning for the only member
 - [x] Switch households in Settings, shown only to someone in more than one
 - [x] Remove the unused email invites from the code (the empty `household_invites` table stays)
 
+### Batch 10A: Cook mode
+Branch `feature/cook-mode`. No migration.
+- [x] Cook mode on the recipe page: screen stays on, ingredients and steps tick off, amounts follow the servings
+- [x] "Cooked today" (with undo), and when the recipe was last cooked
+- [x] "Add to this week" on the recipe page, for the week Plan opens on
+- [x] Plan's "Did you cook these?" goes by what was cooked during that week, and asks only about the rest
+
+### Batch 10B: Store order and readability
+- [ ] Section order for the store, accessibility, app shell fixes
+
 ### Later batches
-- [ ] Batches 9 and 10: nutrition depth, cook mode
+- [ ] Batch 9: nutrition depth
 
 ## Phase 11: In-Store Reliability, Planned-Week Default, Ratings (2026-12-29)
 Spec: [phase11_in_store_and_ratings.md](phase11_in_store_and_ratings.md).

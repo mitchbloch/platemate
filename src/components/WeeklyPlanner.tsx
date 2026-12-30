@@ -194,16 +194,14 @@ export default function WeeklyPlanner({
       if (!res.ok) return;
       const data = await res.json();
       if (data.plan && data.meals.length > 0) {
-        // Check if already logged
-        const historyRes = await fetch("/api/recipe-history");
-        if (historyRes.ok) {
-          const history: Record<string, string> = await historyRes.json();
-          const alreadyLogged = data.meals.every(
-            (m: MealWithRecipe) => history[m.recipeId] === prevWeek,
-          );
-          if (!alreadyLogged && weekRef.current === shiftWeek(prevWeek, 1)) {
-            setCompleteMeals(data.meals);
-            setCheckedRecipeIds(new Set(data.meals.map((m: MealWithRecipe) => m.recipeId)));
+        // Ask only about meals not recorded as cooked that week
+        const cookedRes = await fetch(`/api/recipe-history?week=${prevWeek}`);
+        if (cookedRes.ok) {
+          const cooked: string[] = await cookedRes.json();
+          const unrecorded = data.meals.filter((m: MealWithRecipe) => !cooked.includes(m.recipeId));
+          if (unrecorded.length > 0 && weekRef.current === shiftWeek(prevWeek, 1)) {
+            setCompleteMeals(unrecorded);
+            setCheckedRecipeIds(new Set(unrecorded.map((m: MealWithRecipe) => m.recipeId)));
             setShowCompletePrompt(true);
           }
         }

@@ -5,6 +5,11 @@ import { notFound } from "next/navigation";
 import { backLinkFor } from "@/lib/navigation";
 import { isServings } from "@/lib/quantity";
 import { getRecipeRatings } from "@/lib/recipeRatings";
+import { getDefaultWeek } from "@/lib/defaultWeek";
+import { getListPlan } from "@/lib/groceryList";
+import { getToday } from "@/lib/mealPlans";
+import { getCookedDates } from "@/lib/recipeHistory";
+import { nameWeek } from "@/lib/weekDates";
 import { getActiveShare } from "@/lib/recipeShares";
 import { getGenerationForRecipe } from "@/lib/recipeGenerations";
 import Link from "next/link";
@@ -26,10 +31,13 @@ export default async function RecipeDetailPage({
   const recipe = await getRecipe(id);
   if (!recipe) notFound();
 
-  const [share, generation, ratings] = await Promise.all([
+  const today = getToday();
+  const [share, generation, ratings, cooked, week] = await Promise.all([
     getActiveShare(recipe.id),
     getGenerationForRecipe(recipe.id),
     getRecipeRatings(recipe.id),
+    getCookedDates(recipe.id, today),
+    getDefaultWeek().then(async (week) => ({ ...week, ...(await getListPlan(week.weekStart)) })),
   ]);
 
   return (
@@ -38,7 +46,16 @@ export default async function RecipeDetailPage({
       <main className="mx-auto max-w-3xl px-4 py-8">
         {/* key on updatedAt: after a save + router.refresh() the editor
             remounts with the fresh row instead of its stale local copy */}
-        <RecipeDetail key={recipe.updatedAt} recipe={recipe} back={back} share={share} ratings={ratings} initialServings={isServings(planned) ? planned : undefined} />
+        <RecipeDetail
+          key={recipe.updatedAt}
+          recipe={recipe}
+          back={back}
+          share={share}
+          ratings={ratings}
+          initialServings={isServings(planned) ? planned : undefined}
+          cooked={cooked}
+          plan={{ weekStart: week.weekStart, weekName: nameWeek(week.weekStart, week.currentWeek), planned: recipe.id in week.planned }}
+        />
         {generation && (
           <p className="mt-6 border-t border-border pt-4 text-sm text-text-muted">
             Generated with Platemate.{" "}
