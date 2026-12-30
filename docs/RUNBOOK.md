@@ -56,3 +56,17 @@ If someone says no email came, look in Supabase's Auth logs: the app shows the s
 It doesn't cover signing in, whether recipe sites still import (`npm run eval:import`), or a used-up Anthropic spending limit.
 
 When it fails, look for `[health]` in the Vercel logs.
+
+## Content-Security-Policy
+
+The policy is in `src/lib/csp.ts`. While it is report-only, nothing is blocked; browsers report what would have been. The reports are in Vercel → platemate → Logs, search for `[csp]`:
+
+```
+[csp] img-src blocked https://example.com on /recipes
+```
+
+- An address the app needs: add it to the policy.
+- `chrome-extension`, `safari-web-extension` and the like: someone's browser extension. Ignore it.
+- Anything else: find out where it comes from before allowing it.
+
+To enforce the policy, change `CSP_HEADER` to `Content-Security-Policy`. To undo that, change it back.

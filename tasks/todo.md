@@ -448,6 +448,12 @@ Branch `feature/store-order`. No migration.
 - [x] The "All done" pop-up and the menus work with a keyboard and a screen reader; so does reordering
 - [x] The app manifest loads without signing in; error pages keep the navigation and can really try again; no doubled space at the bottom on phones
 
+### S6: Content-Security-Policy
+Branch `feature/content-security-policy`. No migration.
+- [x] Report-only policy with a one-time code per page load, so no inline script has to be allowed
+- [x] Browsers report what would be blocked to `/api/csp-report`, which logs it without addresses that hold tokens
+- [ ] After a week of normal use without real reports: enforce it (separate PR)
+
 ### Later batches
 - [ ] Batch 9: nutrition depth
 
